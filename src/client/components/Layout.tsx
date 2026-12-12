@@ -20,7 +20,6 @@ export function Layout({ children, maxWidthClass = 'max-w-5xl' }: LayoutProps) {
     { to: '/display', label: 'Display', shortLabel: 'Display' },
     { to: '/staff', label: 'Staff', shortLabel: 'Staff' },
     { to: '/admin', label: 'Admin', shortLabel: 'Admin' },
-    { to: '/reel', label: 'Reel', shortLabel: 'Reel' },
   ];
 
   return (

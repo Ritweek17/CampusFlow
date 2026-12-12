@@ -26,7 +26,15 @@ import type { AuthUser, CounterStatus, DisplaySnapshot } from '../../worker/lib/
 import { api } from '../lib/api';
 import { useQueueSocket } from '../lib/socket';
 import { formatEstimatedTurnTime, formatEta, formatIstClock } from '../lib/format';
-import { playCallChime, unlockAudio } from '../lib/sound';
+import {
+  announceTokenCall,
+  isSpeechSupported,
+  playCallChime,
+  stopVoiceAnnouncements,
+  subscribeSpeechState,
+  unlockAudio,
+  type DisplayAudioMode,
+} from '../lib/sound';
 import {
   buildQrUrl,
   deriveSharedPublicOrigin,
@@ -35,7 +43,20 @@ import {
   normalizeBaseUrl,
   setSavedQrBaseUrl,
 } from '../lib/qrUrl';
+import { CapacityMeter } from '../components/CapacityMeter';
 import { useToast } from '../components/Toast';
+
+const DISPLAY_AUDIO_MODE_KEY = 'campusflow_display_audio_mode';
+
+function loadSavedAudioMode(): DisplayAudioMode {
+  if (typeof window === 'undefined') return 'voice';
+  try {
+    const raw = window.localStorage.getItem(DISPLAY_AUDIO_MODE_KEY);
+    return raw === 'chime' ? 'chime' : 'voice';
+  } catch {
+    return 'voice';
+  }
+}
 
 export function DisplayBoard() {
   const { pushToast } = useToast();
@@ -43,6 +64,9 @@ export function DisplayBoard() {
   const [snapshot, setSnapshot] = useState<DisplaySnapshot | null>(null);
   const [clock, setClock] = useState(() => formatIstClock());
   const [soundOn, setSoundOn] = useState(false);
+  const [audioMode, setAudioMode] = useState<DisplayAudioMode>(() => loadSavedAudioMode());
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const speechAvailable = isSpeechSupported();
   const [flashingCounterIds, setFlashingCounterIds] = useState<Record<string, number>>({});
   const [lastCallBanner, setLastCallBanner] = useState<{
     tokenCode: string;
@@ -81,6 +105,16 @@ export function DisplayBoard() {
 
   const soundOnRef = useRef(soundOn);
   soundOnRef.current = soundOn;
+  const audioModeRef = useRef(audioMode);
+  audioModeRef.current = audioMode;
+
+  useEffect(() => {
+    const unsubscribe = subscribeSpeechState(setIsSpeaking);
+    return () => {
+      unsubscribe();
+      stopVoiceAnnouncements();
+    };
+  }, []);
 
   const fetchSnapshot = useCallback(async () => {
     try {
@@ -117,7 +151,9 @@ export function DisplayBoard() {
           serviceName: msg.serviceName,
         });
         if (soundOnRef.current) {
-          playCallChime();
+          announceTokenCall(msg.tokenCode, msg.counterName, {
+            mode: audioModeRef.current,
+          });
         }
         setSnapshot((prev) => {
           if (prev) {
@@ -149,8 +185,39 @@ export function DisplayBoard() {
       playCallChime();
       setSoundOn(true);
     } else {
+      stopVoiceAnnouncements();
       setSoundOn(false);
     }
+  };
+
+  const handleSetAudioMode = (nextMode: DisplayAudioMode) => {
+    setAudioMode(nextMode);
+    try {
+      window.localStorage.setItem(DISPLAY_AUDIO_MODE_KEY, nextMode);
+    } catch {
+      // ignore storage errors
+    }
+    if (nextMode === 'chime') {
+      stopVoiceAnnouncements();
+    }
+  };
+
+  const handleTestAnnouncement = () => {
+    unlockAudio();
+    if (!soundOn) {
+      setSoundOn(true);
+    }
+    const sampleToken =
+      lastCallBanner?.tokenCode ??
+      snapshot?.nowServing.find((c) => c.token)?.token?.tokenCode ??
+      'FEE-019';
+    const sampleCounter =
+      lastCallBanner?.counterName ??
+      snapshot?.nowServing.find((c) => c.token)?.counterName ??
+      'Counter 2';
+    announceTokenCall(sampleToken, sampleCounter, {
+      mode: speechAvailable ? audioMode : 'chime',
+    });
   };
 
   const handleToggleManageMode = () => {
@@ -402,18 +469,68 @@ export function DisplayBoard() {
             {manageMode ? 'Done Managing' : 'Manage Counters'}
           </button>
 
-          <button
-            type="button"
-            onClick={handleToggleSound}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-              soundOn
-                ? 'border-[#2C5F4F] bg-[#2C5F4F] text-white'
-                : 'border-[#2C2C29] bg-[#1C1C1A] text-[#E8E8E3] hover:border-[#8EC5B1]'
-            }`}
-          >
-            {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">{soundOn ? 'Sound On' : 'Sound Off'}</span>
-          </button>
+          {soundOn ? (
+            <div className="inline-flex items-center gap-1 rounded-full border border-[#2C5F4F] bg-[#1B2E28] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                aria-label="Mute Lobby Display audio"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#2C5F4F] px-3 py-1 font-medium text-white hover:bg-[#224B3E] transition-colors whitespace-nowrap"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Sound On</span>
+              </button>
+
+              {speechAvailable && (
+                <div
+                  role="group"
+                  aria-label="Announcement audio mode"
+                  className="inline-flex items-center rounded-full bg-[#141413]/70 p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleSetAudioMode('voice')}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      audioMode === 'voice'
+                        ? 'bg-white text-[#141413]'
+                        : 'text-[#A8C8BC] hover:text-white'
+                    }`}
+                  >
+                    Voice
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSetAudioMode('chime')}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      audioMode === 'chime'
+                        ? 'bg-white text-[#141413]'
+                        : 'text-[#A8C8BC] hover:text-white'
+                    }`}
+                  >
+                    Chime
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleTestAnnouncement}
+                title="Play a sample lobby announcement"
+                className="rounded-full px-2.5 py-1 text-[11px] font-medium text-[#A8C8BC] hover:bg-white/10 hover:text-white transition-colors whitespace-nowrap"
+              >
+                Test
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#2C2C29] bg-[#1C1C1A] px-3.5 py-1.5 text-xs font-medium text-[#E8E8E3] hover:border-[#8EC5B1] transition-colors whitespace-nowrap"
+            >
+              <VolumeX className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sound Off</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -458,9 +575,30 @@ export function DisplayBoard() {
 
               {lastCallBanner && (
                 <div className="rounded-2xl border border-[#2C5F4F]/70 bg-[#1B2E28] px-4 py-2 text-right">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#8EC5B1]">
-                    Just Called
-                  </p>
+                  <div className="flex items-center justify-end gap-2">
+                    {isSpeaking && (
+                      <span
+                        className="inline-flex h-3 items-end gap-[2px]"
+                        aria-label="Announcing token over speakers"
+                      >
+                        <span
+                          className="cf-voice-bar h-full w-[2px] rounded-full bg-[#8EC5B1]"
+                          style={{ animationDelay: '0ms' }}
+                        />
+                        <span
+                          className="cf-voice-bar h-full w-[2px] rounded-full bg-[#8EC5B1]"
+                          style={{ animationDelay: '180ms' }}
+                        />
+                        <span
+                          className="cf-voice-bar h-full w-[2px] rounded-full bg-[#8EC5B1]"
+                          style={{ animationDelay: '340ms' }}
+                        />
+                      </span>
+                    )}
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#8EC5B1]">
+                      {isSpeaking ? 'Announcing' : 'Just Called'}
+                    </p>
+                  </div>
                   <p className="font-mono text-sm font-semibold text-white tabular-nums">
                     {lastCallBanner.tokenCode} → {lastCallBanner.counterName}
                   </p>
@@ -592,10 +730,19 @@ export function DisplayBoard() {
                         {item.activeCount} active · {item.waitingCount} wait
                       </span>
                       <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#9A9A92]">
-                        {item.activeCount}/{item.maxQueueCapacity} slots · {item.openingHours}
+                        {item.openingHours}
                       </p>
                     </div>
                   </div>
+
+                  <CapacityMeter
+                    activeCount={item.activeCount}
+                    maxQueueCapacity={item.maxQueueCapacity}
+                    isQueueFull={item.isQueueFull}
+                    variant="dark"
+                    compact
+                    className="mt-4"
+                  />
 
                   {manageMode && (
                     <div className="mt-4 flex items-center gap-1.5 border-t border-[#2C2C29] pt-3.5">

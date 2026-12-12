@@ -5,6 +5,7 @@ import type { AppVariables } from '../middleware/auth.ts';
 import {
   getTokenStatusById,
   joinQueueToken,
+  lookupTokensByQuery,
   transitionTokenState,
 } from '../lib/db.ts';
 import { broadcastServiceQueueChange } from '../lib/broadcast.ts';
@@ -62,6 +63,20 @@ tokenRoutes.post('/join', async (c) => {
     },
     result.alreadyActive ? 200 : 201
   );
+});
+
+// Public: Look up today's tokens by Roll Number, Phone, or Token Code
+tokenRoutes.get('/lookup', async (c) => {
+  const rawQuery = (c.req.query('q') ?? '').trim();
+  if (rawQuery.length < 2) {
+    return c.json({ error: 'Enter at least 2 characters to search.' }, 400);
+  }
+  if (rawQuery.length > 40) {
+    return c.json({ error: 'Search query is too long.' }, 400);
+  }
+
+  const tokens = await lookupTokensByQuery(c.env.DB, rawQuery);
+  return c.json({ tokens });
 });
 
 // Public: Live token status (polling fallback + initial hydrate)

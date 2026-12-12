@@ -46,26 +46,26 @@ export const REEL_SCENES: ReelScene[] = [
   {
     id: 'portal-qr',
     index: '02',
-    title: 'Portal, QR Scan Hub & Reserved Slots',
+    title: 'Quick Join, Find My Pass & Live Capacity',
     startSec: 4.23,
     endSec: 9.5,
     beatCueSec: 4.23,
-    summary: 'Iris wipe unveils all four equal service desks, live slot capacities, zero-app QR viewfinder scan, and after-hours reservation.',
-    visualFocus: 'QR viewfinder lock · 4 equal desks · After-hours reserve',
-    voiceLine: 'Scan one campus QR code, pick a desk, or reserve ahead.',
-    features: ['Zero-App QR Scan', 'Equal Desk Grid', 'Capacity Limits', 'After-Hours Reserve'],
+    summary: 'Iris wipe unveils all four equal service desks with segmented desk filters, hairline capacity meters, one-tap Quick Join with saved autofill, and Find My Pass lookup.',
+    visualFocus: 'Quick Join · Find Pass · Open Now / Shortest Wait · Capacity meters',
+    voiceLine: 'Filter open desks, tap Quick Join, or find your pass anytime.',
+    features: ['One-Tap Quick Join', 'Find My Pass', 'Desk Filters', 'Capacity Meters'],
   },
   {
     id: 'digital-pass',
     index: '03',
-    title: 'Live Digital Pass & 10m Grace Shield',
+    title: 'Live Digital Pass, Copy Link & 10m Grace',
     startSec: 9.5,
     endSec: 14.76,
     beatCueSec: 9.5,
-    summary: 'Match-cut card morph transforms the QR booking into a perforated FEE-019 pass with live WebSocket sync, chime alerts, and 10-minute grace protection.',
-    visualFocus: 'Token FEE-019 · WebSocket sync · 10m Grace Re-Queue',
-    voiceLine: 'Your live digital pass tracks every turn, with ten-minute grace protection.',
-    features: ['Perforated Token Pass', 'WebSocket Sync', 'Browser Chime Alerts', '10m Grace Re-Queue'],
+    summary: 'Match-cut card morph transforms the booking into a perforated FEE-019 pass with live WebSocket sync, one-tap Copy Pass Link, chime alerts, and 10-minute grace protection.',
+    visualFocus: 'Token FEE-019 · Copy Pass Link · WebSocket sync · 10m Grace Re-Queue',
+    voiceLine: 'Track every turn live, copy your pass link, with ten-minute grace.',
+    features: ['Perforated Token Pass', 'Copy Pass Link', 'Browser Chime Alerts', '10m Grace Re-Queue'],
   },
   {
     id: 'staff-desk',
@@ -82,14 +82,14 @@ export const REEL_SCENES: ReelScene[] = [
   {
     id: 'lobby-display',
     index: '05',
-    title: 'Synchronized Lobby TV & Voice Chimes',
+    title: 'Synchronized Lobby TV & Spoken Callouts',
     startSec: 19.48,
     endSec: 24.74,
     beatCueSec: 19.48,
-    summary: 'Charcoal shutter reveal unveils the 2×2 Now Serving kiosk, concentric Sound On audio waves, Up Next queue rail, and walk-up QR check-in.',
-    visualFocus: 'Counter 2 calls FEE-019 · Sound On voice wave · Up Next rail',
-    voiceLine: 'Lobby screens stay synced live, with voice chimes and walk-up check-in.',
-    features: ['Split Kiosk Display', 'Voice & Audio Chimes', 'Up Next Queue', 'Walk-Up QR'],
+    summary: 'Charcoal shutter reveal unveils the 2×2 Now Serving kiosk with dark capacity meters, spoken phonetic token announcements, Voice/Chime/Test controls, and live equalizer.',
+    visualFocus: '“Token F E E, 019 → Counter 2” · Voice / Chime / Test · Dark capacity bars',
+    voiceLine: 'Lobby screens stay synced live, announcing each token aloud.',
+    features: ['Spoken Voice Callouts', 'Voice / Chime / Test', 'Dark Capacity Bars', 'Walk-Up QR'],
   },
   {
     id: 'admin-analytics',
@@ -117,6 +117,6 @@ export const REEL_SCENES: ReelScene[] = [
   },
 ];
 
-export const DEFAULT_SHARE_COPY = `Meet CampusFlow — a complete digital campus queue system with zero-app QR check-in, after-hours slot reservations, live perforated digital passes with 10-minute grace protection, keyboard-driven staff workstations, synchronized voice-chime lobby displays, and real-time admin analytics.
+export const DEFAULT_SHARE_COPY = `Meet CampusFlow — a complete digital campus queue system with one-tap Quick Join & autofill, Find My Pass lookup, live hairline capacity meters, perforated digital passes with Copy Link & 10-minute grace protection, keyboard-driven staff desks, synchronized Lobby TV with spoken voice announcements, and real-time admin analytics.
 
 Music: Sascha Ende, ende.app (CC BY 4.0) · Voice: Kokoro-82M (Apache-2.0)`;

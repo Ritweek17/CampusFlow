@@ -324,6 +324,72 @@ export async function getTokenStatusById(
   return buildTokenStatusDetail(db, token);
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+export async function lookupTokensByQuery(
+  db: D1LikeDatabase,
+  rawQuery: string
+): Promise<TokenStatusDetail[]> {
+  const cleaned = rawQuery.trim();
+  if (cleaned.length < 2) return [];
+
+  const queueDate = getIstQueueDate();
+  const normalizedUpper = cleaned.toUpperCase();
+  const usePartial = cleaned.length >= 3;
+  const escapedPartial = `%${escapeLikePattern(normalizedUpper)}%`;
+
+  const { results: rows } = usePartial
+    ? await db
+        .prepare(
+          `SELECT * FROM tokens
+           WHERE queue_date = ?
+             AND (
+               UPPER(token_code) = ?
+               OR UPPER(student_identifier) = ?
+               OR UPPER(token_code) LIKE ? ESCAPE '\\'
+               OR UPPER(student_identifier) LIKE ? ESCAPE '\\'
+             )
+           ORDER BY
+             CASE status
+               WHEN 'CALLED' THEN 0
+               WHEN 'SERVING' THEN 1
+               WHEN 'WAITING' THEN 2
+               WHEN 'SKIPPED' THEN 3
+               ELSE 4
+             END ASC,
+             created_at DESC
+           LIMIT 5`
+        )
+        .bind(queueDate, normalizedUpper, normalizedUpper, escapedPartial, escapedPartial)
+        .all<TokenRow>()
+    : await db
+        .prepare(
+          `SELECT * FROM tokens
+           WHERE queue_date = ?
+             AND (UPPER(token_code) = ? OR UPPER(student_identifier) = ?)
+           ORDER BY
+             CASE status
+               WHEN 'CALLED' THEN 0
+               WHEN 'SERVING' THEN 1
+               WHEN 'WAITING' THEN 2
+               WHEN 'SKIPPED' THEN 3
+               ELSE 4
+             END ASC,
+             created_at DESC
+           LIMIT 5`
+        )
+        .bind(queueDate, normalizedUpper, normalizedUpper)
+        .all<TokenRow>();
+
+  const out: TokenStatusDetail[] = [];
+  for (const row of rows) {
+    out.push(await buildTokenStatusDetail(db, row));
+  }
+  return out;
+}
+
 export async function getNextSequenceNumber(
   db: D1LikeDatabase,
   serviceId: string,

@@ -144,8 +144,8 @@ export function LaunchReel() {
         </div>
         <p className="max-w-2xl text-sm leading-relaxed text-[#6E6E68]">
           Full-feature kinetic motion graphics with natural Kokoro-82M voiceover, sidechain-ducked
-          music, and geometric transitions across QR check-in, after-hours reservations, live passes,
-          staff workstations, lobby TV displays, and admin analytics.
+          music, and geometric transitions across Quick Join, Find My Pass, live capacity meters,
+          perforated passes, staff workstations, spoken lobby TV displays, and admin analytics.
         </p>
       </section>
 

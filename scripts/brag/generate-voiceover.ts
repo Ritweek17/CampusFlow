@@ -31,14 +31,14 @@ const VOICE_CUES: VoiceCue[] = [
     id: '02-portal-qr',
     startSec: 4.48,
     maxDurationSec: 4.75,
-    text: 'Scan one campus Q R code, pick a desk, or reserve ahead.',
+    text: 'Filter open desks, tap Quick Join, or find your pass anytime.',
     baseSpeed: 0.98,
   },
   {
     id: '03-digital-pass',
     startSec: 9.75,
     maxDurationSec: 4.75,
-    text: 'Your live digital pass tracks every turn, with ten-minute grace protection.',
+    text: 'Track every turn live, copy your pass link, with ten-minute grace.',
     baseSpeed: 0.98,
   },
   {
@@ -52,7 +52,7 @@ const VOICE_CUES: VoiceCue[] = [
     id: '05-lobby-display',
     startSec: 19.72,
     maxDurationSec: 4.75,
-    text: 'Lobby screens stay synced live, with voice chimes and walk-up check-in.',
+    text: 'Lobby screens stay synced live, announcing each token aloud.',
     baseSpeed: 0.98,
   },
   {

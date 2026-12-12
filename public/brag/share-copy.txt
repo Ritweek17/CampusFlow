@@ -1,3 +1,3 @@
-Meet CampusFlow — a complete digital campus queue system with zero-app QR check-in, after-hours slot reservations, live perforated digital passes with 10-minute grace protection, keyboard-driven staff workstations, synchronized voice-chime lobby displays, and real-time admin analytics.
+Meet CampusFlow — a complete digital campus queue system with one-tap Quick Join & autofill, Find My Pass lookup, live hairline capacity meters, perforated digital passes with Copy Link & 10-minute grace protection, keyboard-driven staff desks, synchronized Lobby TV with spoken voice announcements, and real-time admin analytics.
 
 Music: Sascha Ende, ende.app (CC BY 4.0) · Voice: Kokoro-82M (Apache-2.0)

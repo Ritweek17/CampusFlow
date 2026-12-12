@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -8,17 +8,23 @@ import {
   CalendarClock,
   Monitor,
   QrCode,
+  Search,
   Ticket,
 } from 'lucide-react';
 import type { ServiceWithStats, TokenStatusDetail } from '../../worker/lib/types';
 import { api } from '../lib/api';
 import { useQueueSocket } from '../lib/socket';
 import { formatEstimatedTurnTime, formatEta } from '../lib/format';
+import { CapacityMeter } from '../components/CapacityMeter';
+import { FindPassModal } from '../components/FindPassModal';
 import { Layout } from '../components/Layout';
+import { QuickJoinModal } from '../components/QuickJoinModal';
 import { StatusPill } from '../components/StatusPill';
 import { useToast } from '../components/Toast';
 
 export const ACTIVE_TOKEN_STORAGE_KEY = 'campusflow_active_token_id';
+
+type DeskFilter = 'all' | 'open' | 'shortest';
 
 export function Home() {
   const { pushToast } = useToast();
@@ -27,6 +33,9 @@ export function Home() {
   const [error, setError] = useState<string | null>(null);
   const [savedToken, setSavedToken] = useState<TokenStatusDetail | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [deskFilter, setDeskFilter] = useState<DeskFilter>('all');
+  const [findPassOpen, setFindPassOpen] = useState(false);
+  const [quickJoinServiceId, setQuickJoinServiceId] = useState<string | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 15000);
@@ -84,12 +93,33 @@ export function Home() {
     onPollFallback: fetchServices,
   });
 
-  const safeServices = Array.isArray(services) ? services : [];
+  const safeServices = useMemo(() => (Array.isArray(services) ? services : []), [services]);
   const totalActive = safeServices.reduce((acc, s) => acc + (s.activeCount ?? 0), 0);
   const totalOpenCounters = safeServices.reduce((acc, s) => acc + (s.openCounters ?? 0), 0);
   const openServices = safeServices.filter((s) => s.deskState === 'OPEN');
   const fastestWait =
     openServices.length > 0 ? Math.min(...openServices.map((s) => s.estimatedWaitSec)) : 0;
+
+  const filteredServices = useMemo(() => {
+    if (deskFilter === 'open') {
+      return safeServices.filter((s) => s.deskState === 'OPEN');
+    }
+    if (deskFilter === 'shortest') {
+      return [...safeServices].sort((a, b) => {
+        const rank = (s: ServiceWithStats) =>
+          s.deskState === 'OPEN' ? 0 : s.deskState === 'PAUSED' ? 1 : s.deskState === 'CLOSED' ? 2 : 3;
+        const diff = rank(a) - rank(b);
+        if (diff !== 0) return diff;
+        return a.estimatedWaitSec - b.estimatedWaitSec;
+      });
+    }
+    return safeServices;
+  }, [safeServices, deskFilter]);
+
+  const quickJoinService = useMemo(
+    () => (quickJoinServiceId ? safeServices.find((s) => s.id === quickJoinServiceId) ?? null : null),
+    [quickJoinServiceId, safeServices]
+  );
 
   return (
     <Layout>
@@ -118,7 +148,15 @@ export function Home() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFindPassOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-4 py-2 text-xs font-medium text-[#141413] transition-colors hover:border-[#141413] whitespace-nowrap"
+            >
+              <Search className="h-3.5 w-3.5 text-[#2C5F4F]" />
+              Find Pass
+            </button>
             <Link
               to="/scan"
               className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-4 py-2 text-xs font-medium text-[#141413] transition-colors hover:border-[#141413] whitespace-nowrap"
@@ -218,13 +256,47 @@ export function Home() {
 
       {/* Strictly Evenly Equal 2x2 Campus Service Desks */}
       <section className="mt-8">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 className="font-display text-lg font-semibold text-[#141413]">
-            Campus Service Desks
-          </h2>
-          <span className="font-mono text-xs text-[#9A9A92] tabular-nums">
-            {safeServices.length} desks
-          </span>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-baseline gap-3">
+            <h2 className="font-display text-lg font-semibold text-[#141413]">
+              Campus Service Desks
+            </h2>
+            <span className="font-mono text-xs text-[#9A9A92] tabular-nums">
+              {filteredServices.length} {filteredServices.length === 1 ? 'desk' : 'desks'}
+            </span>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Filter campus desks"
+            className="inline-flex items-center self-start rounded-full border border-[#E8E8E3] bg-white p-0.5 text-xs"
+          >
+            {(
+              [
+                { id: 'all', label: 'All Desks' },
+                { id: 'open', label: `Open Now (${openServices.length})` },
+                { id: 'shortest', label: 'Shortest Wait' },
+              ] as const
+            ).map((tab) => {
+              const active = deskFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setDeskFilter(tab.id)}
+                  className={`rounded-full px-3 py-1 font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#141413] text-white'
+                      : 'text-[#6E6E68] hover:text-[#141413]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {error && (
@@ -242,18 +314,29 @@ export function Home() {
               />
             ))}
           </div>
-        ) : safeServices.length === 0 ? (
+        ) : filteredServices.length === 0 ? (
           <div className="cf-card mt-4 rounded-3xl p-10 text-center">
             <p className="font-display text-lg font-semibold text-[#141413]">
-              No active services right now
+              {deskFilter === 'open' ? 'No desks currently open' : 'No active services right now'}
             </p>
             <p className="mt-1 text-sm text-[#6E6E68]">
-              Administrators can activate campus desks from the Admin panel.
+              {deskFilter === 'open'
+                ? 'Switch to All Desks to reserve a token ahead of the next opening.'
+                : 'Administrators can activate campus desks from the Admin panel.'}
             </p>
+            {deskFilter === 'open' && (
+              <button
+                type="button"
+                onClick={() => setDeskFilter('all')}
+                className="mt-4 inline-flex items-center rounded-full bg-[#141413] px-4 py-2 text-xs font-medium text-white hover:bg-[#2C5F4F] transition-colors"
+              >
+                Show All Desks
+              </button>
+            )}
           </div>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2 md:auto-rows-fr">
-            {safeServices.map((service, idx) => {
+            {filteredServices.map((service, idx) => {
               const isFull = service.deskState === 'FULL';
               const isClosed = service.deskState === 'CLOSED';
               const isPaused = service.deskState === 'PAUSED';
@@ -261,10 +344,9 @@ export function Home() {
               return (
                 <article
                   key={service.id}
-                  className={`cf-card group flex h-full flex-col justify-between rounded-3xl p-6 sm:p-7 transition-all duration-200 ${
-                    isFull
-                      ? 'border-[#F2D5D5] bg-[#FFFCFC]'
-                      : 'hover:border-[#C9D6D0]'
+                  style={{ animationDelay: `${Math.min(idx, 5) * 55}ms` }}
+                  className={`cf-card cf-fade-up cf-card-interactive group flex h-full flex-col justify-between rounded-3xl p-6 sm:p-7 ${
+                    isFull ? 'border-[#F2D5D5] bg-[#FFFCFC]' : ''
                   }`}
                 >
                   <div>
@@ -334,6 +416,13 @@ export function Home() {
                       </div>
                     </div>
 
+                    <CapacityMeter
+                      activeCount={service.activeCount}
+                      maxQueueCapacity={service.maxQueueCapacity}
+                      isQueueFull={service.isQueueFull}
+                      className="mt-5"
+                    />
+
                     {/* Minimal Contextual Notice (Only when Full / Closed / Paused) */}
                     {isFull && (
                       <div className="mt-4 flex items-start gap-2 rounded-xl bg-[#FDF2F2] px-3.5 py-2.5 text-xs text-[#9E2B2B]">
@@ -383,25 +472,27 @@ export function Home() {
                         Temporarily Closed
                       </span>
                     ) : isClosed ? (
-                      <Link
-                        to={`/join/${service.id}`}
+                      <button
+                        type="button"
+                        onClick={() => setQuickJoinServiceId(service.id)}
                         className="inline-flex items-center gap-1.5 rounded-full bg-[#2C5F4F] px-4 py-2 text-xs font-medium text-white hover:bg-[#224B3E] transition-colors whitespace-nowrap shrink-0"
                       >
                         <BookmarkCheck className="h-3.5 w-3.5" />
                         Reserve Token
-                      </Link>
+                      </button>
                     ) : (
-                      <Link
-                        to={`/join/${service.id}`}
+                      <button
+                        type="button"
+                        onClick={() => setQuickJoinServiceId(service.id)}
                         className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 ${
                           isPaused
                             ? 'bg-[#A66E1B] hover:bg-[#8C5A14]'
                             : 'bg-[#141413] hover:bg-[#2C5F4F]'
                         }`}
                       >
-                        {isPaused ? 'Reserve Token' : 'Get Token'}
+                        {isPaused ? 'Reserve Token' : 'Quick Join'}
                         <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
+                      </button>
                     )}
                   </div>
                 </article>
@@ -410,6 +501,14 @@ export function Home() {
           </div>
         )}
       </section>
+
+      <FindPassModal open={findPassOpen} onClose={() => setFindPassOpen(false)} />
+      <QuickJoinModal
+        service={quickJoinService}
+        nowMs={nowMs}
+        onClose={() => setQuickJoinServiceId(null)}
+        onJoined={(token) => setSavedToken(token)}
+      />
     </Layout>
   );
 }

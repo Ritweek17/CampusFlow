@@ -101,3 +101,257 @@ export function triggerHapticAlert(): void {
     }
   }
 }
+
+export type DisplayAudioMode = 'voice' | 'chime';
+
+const DIGIT_WORDS: Record<string, string> = {
+  '0': 'zero',
+  '1': 'one',
+  '2': 'two',
+  '3': 'three',
+  '4': 'four',
+  '5': 'five',
+  '6': 'six',
+  '7': 'seven',
+  '8': 'eight',
+  '9': 'nine',
+};
+
+interface QueuedAnnouncement {
+  phrase: string;
+}
+
+const speechQueue: QueuedAnnouncement[] = [];
+const speechListeners = new Set<(speaking: boolean) => void>();
+let isProcessingSpeech = false;
+let preRollTimerId: number | null = null;
+let watchdogTimerId: number | null = null;
+let activeSpeaking = false;
+
+function setSpeakingState(next: boolean): void {
+  if (activeSpeaking === next) return;
+  activeSpeaking = next;
+  for (const listener of speechListeners) {
+    try {
+      listener(next);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function isSpeechSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof SpeechSynthesisUtterance !== 'undefined'
+  );
+}
+
+export function subscribeSpeechState(listener: (speaking: boolean) => void): () => void {
+  speechListeners.add(listener);
+  listener(activeSpeaking);
+  return () => {
+    speechListeners.delete(listener);
+  };
+}
+
+/**
+ * Formats a token code like "FEE-019" into crisp phonetic PA speech:
+ * "F E E, zero one nine"
+ */
+export function formatSpokenToken(tokenCode: string): string {
+  const cleaned = tokenCode.trim().toUpperCase();
+  const parts = cleaned.split(/[-\s]+/).filter(Boolean);
+  if (parts.length === 0) return cleaned;
+
+  return parts
+    .map((segment) => {
+      if (/^\d+$/.test(segment)) {
+        return segment
+          .split('')
+          .map((d) => DIGIT_WORDS[d] ?? d)
+          .join(' ');
+      }
+      if (/^[A-Z]{2,5}$/.test(segment)) {
+        return segment.split('').join(' ');
+      }
+      return segment
+        .split('')
+        .map((ch) => DIGIT_WORDS[ch] ?? ch)
+        .join(' ');
+    })
+    .join(', ');
+}
+
+function scoreVoice(voice: SpeechSynthesisVoice): number {
+  const lang = (voice.lang || '').toLowerCase();
+  if (!lang.startsWith('en')) return -1;
+
+  const name = (voice.name || '').toLowerCase();
+  let score = 10;
+  if (lang === 'en-us' || lang === 'en-gb' || lang === 'en-in') score += 8;
+  if (name.includes('natural') || name.includes('neural')) score += 40;
+  if (name.includes('google us english') || name.includes('google uk english')) score += 35;
+  if (
+    name.includes('samantha') ||
+    name.includes('karen') ||
+    name.includes('daniel') ||
+    name.includes('aria') ||
+    name.includes('jenny') ||
+    name.includes('moira') ||
+    name.includes('serena')
+  ) {
+    score += 30;
+  }
+  if (voice.localService) score += 4;
+  return score;
+}
+
+function pickBestEnglishVoice(): SpeechSynthesisVoice | null {
+  if (!isSpeechSupported()) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices || voices.length === 0) return null;
+
+  let best: SpeechSynthesisVoice | null = null;
+  let bestScore = -1;
+  for (const voice of voices) {
+    const s = scoreVoice(voice);
+    if (s > bestScore) {
+      best = voice;
+      bestScore = s;
+    }
+  }
+  return best;
+}
+
+function clearTimers(): void {
+  if (preRollTimerId !== null) {
+    window.clearTimeout(preRollTimerId);
+    preRollTimerId = null;
+  }
+  if (watchdogTimerId !== null) {
+    window.clearTimeout(watchdogTimerId);
+    watchdogTimerId = null;
+  }
+}
+
+function processSpeechQueue(): void {
+  if (isProcessingSpeech || speechQueue.length === 0) {
+    if (speechQueue.length === 0 && !isProcessingSpeech) {
+      setSpeakingState(false);
+    }
+    return;
+  }
+
+  if (!isSpeechSupported()) {
+    speechQueue.length = 0;
+    setSpeakingState(false);
+    return;
+  }
+
+  const next = speechQueue.shift()!;
+  isProcessingSpeech = true;
+  setSpeakingState(true);
+
+  const finishItem = () => {
+    if (watchdogTimerId !== null) {
+      window.clearTimeout(watchdogTimerId);
+      watchdogTimerId = null;
+    }
+    isProcessingSpeech = false;
+    if (speechQueue.length > 0) {
+      preRollTimerId = window.setTimeout(() => {
+        preRollTimerId = null;
+        processSpeechQueue();
+      }, 260);
+    } else {
+      setSpeakingState(false);
+    }
+  };
+
+  try {
+    const utterance = new SpeechSynthesisUtterance(next.phrase);
+    const preferredVoice = pickBestEnglishVoice();
+    if (preferredVoice) {
+      utterance.voice = preferredVoice;
+      utterance.lang = preferredVoice.lang;
+    } else {
+      utterance.lang = 'en-US';
+    }
+    utterance.rate = 0.93;
+    utterance.pitch = 1.0;
+    utterance.volume = 1.0;
+
+    let settled = false;
+    const settleOnce = () => {
+      if (settled) return;
+      settled = true;
+      finishItem();
+    };
+
+    utterance.onend = settleOnce;
+    utterance.onerror = settleOnce;
+
+    watchdogTimerId = window.setTimeout(settleOnce, 12000);
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    finishItem();
+  }
+}
+
+export function stopVoiceAnnouncements(): void {
+  clearTimers();
+  speechQueue.length = 0;
+  isProcessingSpeech = false;
+  setSpeakingState(false);
+  if (isSpeechSupported()) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore cancel errors
+    }
+  }
+}
+
+/**
+ * Announces a called token on the Lobby Display TV:
+ * plays the warm dual-tone chime first, then speaks the phonetic callout
+ * cleanly through a serialized FIFO speech queue.
+ */
+export function announceTokenCall(
+  tokenCode: string,
+  counterName: string,
+  options?: {
+    mode?: DisplayAudioMode;
+    skipChime?: boolean;
+  }
+): void {
+  const mode = options?.mode ?? 'voice';
+
+  if (!options?.skipChime) {
+    playCallChime();
+  }
+
+  if (mode !== 'voice' || !isSpeechSupported()) {
+    return;
+  }
+
+  const spokenCode = formatSpokenToken(tokenCode);
+  const cleanCounter = counterName.trim() || 'your counter';
+  const phrase = `Token ${spokenCode}, please proceed to ${cleanCounter}.`;
+
+  // Cap queue depth to prevent stale pileups during burst calls
+  if (speechQueue.length >= 6) {
+    speechQueue.shift();
+  }
+  speechQueue.push({ phrase });
+
+  if (!isProcessingSpeech && preRollTimerId === null) {
+    const delayMs = options?.skipChime ? 60 : 480;
+    preRollTimerId = window.setTimeout(() => {
+      preRollTimerId = null;
+      processSpeechQueue();
+    }, delayMs);
+  }
+}

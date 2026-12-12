@@ -7,8 +7,10 @@ import {
   Bell,
   BookmarkCheck,
   CalendarClock,
+  Check,
   CheckCircle2,
   Clock,
+  Link2,
   RefreshCw,
   Volume2,
   XCircle,
@@ -28,6 +30,8 @@ import {
   triggerHapticAlert,
   unlockAudio,
 } from '../lib/sound';
+import { getSavedStudentProfile, saveStudentProfile } from '../lib/studentProfile';
+import { CapacityMeter } from '../components/CapacityMeter';
 import { Layout } from '../components/Layout';
 import { StatusPill } from '../components/StatusPill';
 import { useToast } from '../components/Toast';
@@ -57,12 +61,17 @@ export function JoinQueue() {
   const { pushToast } = useToast();
 
   const [services, setServices] = useState<ServiceWithStats[]>([]);
-  const [studentIdentifier, setStudentIdentifier] = useState('');
-  const [studentName, setStudentName] = useState('');
+  const [studentIdentifier, setStudentIdentifier] = useState(
+    () => getSavedStudentProfile()?.studentIdentifier ?? ''
+  );
+  const [studentName, setStudentName] = useState(
+    () => getSavedStudentProfile()?.studentName ?? ''
+  );
   const [submitting, setSubmitting] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [copiedPassLink, setCopiedPassLink] = useState(false);
 
   const [token, setToken] = useState<TokenStatusDetail | null>(null);
   const [otherActiveToken, setOtherActiveToken] = useState<TokenStatusDetail | null>(null);
@@ -235,6 +244,7 @@ export function JoinQueue() {
         reserveForClosed: isClosedReserve,
       });
 
+      saveStudentProfile(studentIdentifier.trim(), studentName.trim() || undefined);
       window.localStorage.setItem(ACTIVE_TOKEN_STORAGE_KEY, created.id);
       setToken(created);
       setProximityBanner(null);
@@ -317,6 +327,21 @@ export function JoinQueue() {
     setConfirmCancel(false);
   };
 
+  const handleCopyPassLink = async () => {
+    if (!token) return;
+    const url = `${window.location.origin}/join/${token.serviceId}?token=${encodeURIComponent(
+      token.id
+    )}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedPassLink(true);
+      pushToast('Pass Link Copied', 'Open this link on any device to view your live pass.', 'success');
+      window.setTimeout(() => setCopiedPassLink(false), 2200);
+    } catch {
+      pushToast('Copy Unavailable', 'Use your browser address bar to share this pass link.', 'warning');
+    }
+  };
+
   const graceRemainingMs = useMemo(() => {
     if (token?.status !== 'SKIPPED' || !token.graceExpiresAt) return 0;
     return Math.max(0, Date.parse(token.graceExpiresAt) - nowMs);
@@ -396,7 +421,7 @@ export function JoinQueue() {
           )}
 
           {/* Crisp Perforated Paper Pass */}
-          <div className="cf-card overflow-hidden rounded-3xl">
+          <div className="cf-card cf-fade-up overflow-hidden rounded-3xl">
             <div className="bg-[#141413] px-6 py-5 text-white sm:px-8">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -631,19 +656,36 @@ export function JoinQueue() {
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-4">
+                      <div className="flex flex-wrap items-center gap-4">
                         <button
                           type="button"
                           onClick={() => refreshToken(token.id)}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E68] hover:text-[#141413]"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E68] hover:text-[#141413] transition-colors"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           Refresh
                         </button>
                         <button
                           type="button"
+                          onClick={handleCopyPassLink}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E68] hover:text-[#141413] transition-colors"
+                        >
+                          {copiedPassLink ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-[#2C5F4F]" />
+                              <span className="text-[#2C5F4F]">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Link2 className="h-3.5 w-3.5" />
+                              Copy Link
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
                           onClick={handleResetTicket}
-                          className="text-xs font-medium text-[#6E6E68] hover:text-[#141413]"
+                          className="text-xs font-medium text-[#6E6E68] hover:text-[#141413] transition-colors"
                         >
                           New Token
                         </button>
@@ -938,6 +980,14 @@ export function JoinQueue() {
                       )}
                   </div>
                 </div>
+
+                <CapacityMeter
+                  activeCount={currentService.activeCount}
+                  maxQueueCapacity={currentService.maxQueueCapacity}
+                  isQueueFull={currentService.isQueueFull}
+                  compact
+                  className="mt-4"
+                />
 
                 <div className="mt-3 rounded-2xl bg-[#F8F8F6] p-3.5 text-xs">
                   <div className="flex items-center justify-between gap-2">

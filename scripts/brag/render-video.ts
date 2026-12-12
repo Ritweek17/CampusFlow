@@ -281,7 +281,7 @@ function renderScene1(t: number, rms: number, voRms: number): ScenePayload {
       <text x="140" y="${(576 + lerp(130, 0, line2P)).toFixed(2)}" font-family="Outfit" font-size="108" font-weight="600" letter-spacing="${lerp(2.5, -3.2, line2P).toFixed(2)}" fill="#141413">without the <tspan fill="#2C5F4F">waiting room.</tspan></text>
     </g>
     <g clip-path="url(#s1SubMask)">
-      <text x="144" y="${(664 + lerp(58, 0, subP)).toFixed(2)}" font-family="DM Sans" font-size="28" font-weight="400" fill="#6E6E68">QR check-in, live digital passes, staff desks, lobby TV, and analytics.</text>
+      <text x="144" y="${(664 + lerp(58, 0, subP)).toFixed(2)}" font-family="DM Sans" font-size="28" font-weight="400" fill="#6E6E68">Quick Join, Find My Pass, capacity meters, spoken lobby TV, and analytics.</text>
     </g>
 
     <!-- Bottom Architectural Timeline + Live Voice Waveform -->
@@ -391,31 +391,34 @@ function renderScene2(t: number, rms: number): ScenePayload {
       const borderW = isActiveCard || d.isReserved ? 2.2 : 1.5;
       const bgCol = isActiveCard ? '#EDF3F0' : '#FFFFFF';
       const btnBg = isActiveCard ? '#2C5F4F' : d.isReserved ? '#8C5A14' : '#141413';
-      const btnText = isActiveCard ? 'Booked · FEE-019' : d.isReserved ? 'Reserve Slot →' : 'Join Queue →';
+      const btnText = isActiveCard ? 'Booked · FEE-019' : d.isReserved ? 'Reserve Token →' : 'Quick Join →';
       const cx = d.x + 232;
       const cy = cardY + 118;
       const sc = d.isTarget ? clickScale : d.isReserved ? lerp(0.985, 1, reservePop) : 1;
 
-      const capFillW = 196 * (d.slotsUsed / d.slotsMax) * easeOutQuart(progress(localT, 0.55 + idx * 0.08, 1.25 + idx * 0.08));
+      const pct = Math.round((d.slotsUsed / d.slotsMax) * 100);
+      const avail = Math.max(0, d.slotsMax - d.slotsUsed);
+      const capFillW = 408 * (d.slotsUsed / d.slotsMax) * easeOutQuart(progress(localT, 0.55 + idx * 0.08, 1.25 + idx * 0.08));
 
       return `
         <g opacity="${cardOp.toFixed(3)}" transform="translate(${cx}, ${cy}) scale(${sc.toFixed(4)}) translate(${-cx}, ${-cy})">
           ${isActiveCard ? `<rect x="${d.x - 6}" y="${cardY - 6}" width="476" height="248" rx="30" fill="#2C5F4F" fill-opacity="${(0.09 + rms * 0.06).toFixed(3)}" />` : ''}
           <rect x="${d.x}" y="${cardY}" width="464" height="236" rx="24" fill="${bgCol}" stroke="${borderCol}" stroke-width="${borderW}" />
-          <text x="${d.x + 28}" y="${cardY + 44}" font-family="JetBrains Mono" font-size="14" font-weight="600" fill="${d.isReserved ? '#8C5A14' : '#2C5F4F'}">${d.prefix}</text>
-          <circle cx="${d.x + 356}" cy="${cardY + 39}" r="4.5" fill="${d.isReserved ? '#A66E1B' : '#2C5F4F'}" />
-          <text x="${d.x + 369}" y="${cardY + 44}" font-family="JetBrains Mono" font-size="13" font-weight="600" fill="${d.isReserved ? '#8C5A14' : '#2C5F4F'}">${d.status}</text>
-          <text x="${d.x + 28}" y="${cardY + 90}" font-family="Outfit" font-size="28" font-weight="600" letter-spacing="-0.6" fill="#141413">${d.name}</text>
-          <text x="${d.x + 28}" y="${cardY + 122}" font-family="DM Sans" font-size="16" fill="#6E6E68">${d.slotsUsed}/${d.slotsMax} slots  ·  ${d.wait}</text>
+          <text x="${d.x + 28}" y="${cardY + 42}" font-family="JetBrains Mono" font-size="14" font-weight="600" fill="${d.isReserved ? '#8C5A14' : '#2C5F4F'}">${d.prefix}</text>
+          <circle cx="${d.x + 356}" cy="${cardY + 37}" r="4.5" fill="${d.isReserved ? '#A66E1B' : '#2C5F4F'}" />
+          <text x="${d.x + 369}" y="${cardY + 42}" font-family="JetBrains Mono" font-size="13" font-weight="600" fill="${d.isReserved ? '#8C5A14' : '#2C5F4F'}">${d.status}</text>
+          <text x="${d.x + 28}" y="${cardY + 84}" font-family="Outfit" font-size="27" font-weight="600" letter-spacing="-0.6" fill="#141413">${d.name}</text>
 
-          <!-- Live Capacity Meter Bar -->
-          <rect x="${d.x + 28}" y="${cardY + 138}" width="196" height="5" rx="2.5" fill="#EFEFEA" />
-          <rect x="${d.x + 28}" y="${cardY + 138}" width="${capFillW.toFixed(1)}" height="5" rx="2.5" fill="${d.isReserved ? '#A66E1B' : '#2C5F4F'}" />
+          <!-- Live Capacity Meter Header & Hairline Bar -->
+          <text x="${d.x + 28}" y="${cardY + 118}" font-family="DM Sans" font-size="13" font-weight="500" fill="${d.isReserved ? '#8C5A14' : '#6E6E68'}">${d.isReserved ? 'Filling fast' : 'Desk capacity'} · ${d.wait}</text>
+          <text x="${d.x + 436}" y="${cardY + 118}" text-anchor="end" font-family="JetBrains Mono" font-size="12" font-weight="600" fill="#3F3E3B">${avail} of ${d.slotsMax} open · ${pct}%</text>
+          <rect x="${d.x + 28}" y="${cardY + 132}" width="408" height="5" rx="2.5" fill="#ECECE7" />
+          <rect x="${d.x + 28}" y="${cardY + 132}" width="${capFillW.toFixed(1)}" height="5" rx="2.5" fill="${d.isReserved ? '#A66E1B' : '#2C5F4F'}" />
 
-          <line x1="${d.x + 28}" y1="${cardY + 162}" x2="${d.x + 436}" y2="${cardY + 162}" stroke="${isActiveCard ? '#C9DBD3' : '#EFEFEA'}" stroke-width="1.5" />
-          <rect x="${d.x + 258}" y="${cardY + 176}" width="178" height="40" rx="20" fill="${btnBg}" />
-          <text x="${d.x + 347}" y="${cardY + 201}" text-anchor="middle" font-family="DM Sans" font-size="14" font-weight="600" fill="#FFFFFF">${btnText}</text>
-          <text x="${d.x + 28}" y="${cardY + 201}" font-family="JetBrains Mono" font-size="13" font-weight="500" fill="#6E6E68">${d.hours}</text>
+          <line x1="${d.x + 28}" y1="${cardY + 158}" x2="${d.x + 436}" y2="${cardY + 158}" stroke="${isActiveCard ? '#C9DBD3' : '#EFEFEA'}" stroke-width="1.5" />
+          <rect x="${d.x + 258}" y="${cardY + 174}" width="178" height="40" rx="20" fill="${btnBg}" />
+          <text x="${d.x + 347}" y="${cardY + 199}" text-anchor="middle" font-family="DM Sans" font-size="14" font-weight="600" fill="#FFFFFF">${btnText}</text>
+          <text x="${d.x + 28}" y="${cardY + 199}" font-family="JetBrains Mono" font-size="13" font-weight="500" fill="#6E6E68">${d.hours}</text>
         </g>
       `;
     })
@@ -439,10 +442,24 @@ function renderScene2(t: number, rms: number): ScenePayload {
     ${animatedGridSvg(1, 0.028, '#141413')}
 
     <g transform="translate(1490, 530) scale(${camScale.toFixed(4)}) translate(-1490, -530)">
-      <!-- Top Header & Hairline Metric Strip -->
-      <text x="120" y="102" font-family="JetBrains Mono" font-size="15" font-weight="600" letter-spacing="1.4" fill="#2C5F4F" opacity="${headIn.toFixed(3)}">02 / 07  ·  PORTAL, QR SCAN HUB &amp; RESERVATIONS</text>
+      <!-- Top Header, Desk Filter Tabs & Find Pass Pill -->
+      <text x="120" y="102" font-family="JetBrains Mono" font-size="15" font-weight="600" letter-spacing="1.4" fill="#2C5F4F" opacity="${headIn.toFixed(3)}">02 / 07  ·  QUICK JOIN, FIND MY PASS &amp; LIVE CAPACITY</text>
       <g clip-path="url(#s2TitleMask)">
-        <text x="120" y="${(164 + lerp(64, 0, headIn)).toFixed(2)}" font-family="Outfit" font-size="52" font-weight="600" letter-spacing="-1.6" fill="#141413">One QR scan. Four live desks.</text>
+        <text x="120" y="${(164 + lerp(64, 0, headIn)).toFixed(2)}" font-family="Outfit" font-size="52" font-weight="600" letter-spacing="-1.6" fill="#141413">Quick Join. Instant Pass Lookup.</text>
+      </g>
+
+      <!-- Interactive Portal Action Bar (Find Pass + Segmented Filter Tabs) -->
+      <g opacity="${headIn.toFixed(3)}" transform="translate(0, ${lerp(14, 0, headIn).toFixed(2)})">
+        <rect x="1180" y="114" width="152" height="44" rx="22" fill="#FFFFFF" stroke="#E8E8E3" stroke-width="1.5" />
+        <circle cx="1207" cy="134" r="6" fill="none" stroke="#2C5F4F" stroke-width="2" />
+        <line x1="1212" y1="139" x2="1216" y2="143" stroke="#2C5F4F" stroke-width="2" stroke-linecap="round" />
+        <text x="1227" y="141" font-family="DM Sans" font-size="14" font-weight="600" fill="#141413">Find Pass</text>
+
+        <rect x="1348" y="114" width="452" height="44" rx="22" fill="#FFFFFF" stroke="#E8E8E3" stroke-width="1.5" />
+        <rect x="1353" y="119" width="128" height="34" rx="17" fill="#141413" />
+        <text x="1417" y="141" text-anchor="middle" font-family="DM Sans" font-size="13" font-weight="600" fill="#FFFFFF">All Desks</text>
+        <text x="1552" y="141" text-anchor="middle" font-family="DM Sans" font-size="13" font-weight="500" fill="#6E6E68">Open Now (4)</text>
+        <text x="1718" y="141" text-anchor="middle" font-family="DM Sans" font-size="13" font-weight="500" fill="#6E6E68">Shortest Wait</text>
       </g>
 
       <g opacity="${headIn.toFixed(3)}" transform="translate(0, ${lerp(18, 0, headIn).toFixed(2)})">
@@ -453,11 +470,11 @@ function renderScene2(t: number, rms: number): ScenePayload {
         <text x="154" y="244" font-family="DM Sans" font-size="15" font-weight="500" fill="#6E6E68">Active in Queue</text>
         <text x="154" y="290" font-family="Outfit" font-size="36" font-weight="600" fill="#141413">${selected ? '53' : '52'}</text>
 
-        <text x="472" y="244" font-family="DM Sans" font-size="15" font-weight="500" fill="#6E6E68">Open Counters</text>
-        <text x="472" y="290" font-family="Outfit" font-size="36" font-weight="600" fill="#2C5F4F">4 / 4</text>
+        <text x="472" y="244" font-family="DM Sans" font-size="15" font-weight="500" fill="#6E6E68">Remembered Autofill</text>
+        <text x="472" y="290" font-family="JetBrains Mono" font-size="30" font-weight="600" fill="#2C5F4F">CS24B042</text>
 
-        <text x="790" y="244" font-family="DM Sans" font-size="15" font-weight="500" fill="#6E6E68">After-Hours Booking</text>
-        <text x="790" y="290" font-family="Outfit" font-size="34" font-weight="600" fill="#141413">Reserved Ready</text>
+        <text x="790" y="244" font-family="DM Sans" font-size="15" font-weight="500" fill="#6E6E68">Pass Recovery</text>
+        <text x="790" y="290" font-family="Outfit" font-size="32" font-weight="600" fill="#141413">Roll / Token ID</text>
       </g>
 
       <!-- Equal 2x2 Service Desks -->
@@ -637,11 +654,12 @@ function renderScene3(t: number, rms: number): ScenePayload {
       <text x="${passX + 62}" y="${(passY + 694).toFixed(1)}" font-family="DM Sans" font-size="15" fill="#6E6E68">Position Ahead</text>
       <text x="${passX + 62}" y="${(passY + 736).toFixed(1)}" font-family="JetBrains Mono" font-size="30" font-weight="600" fill="#141413">${isCalled ? '0' : '1'}</text>
 
-      <text x="${passX + 350}" y="${(passY + 694).toFixed(1)}" font-family="DM Sans" font-size="15" fill="#6E6E68">Assigned Counter</text>
-      <text x="${passX + 350}" y="${(passY + 736).toFixed(1)}" font-family="JetBrains Mono" font-size="30" font-weight="600" fill="${isCalled ? '#2C5F4F' : '#141413'}">${isCalled ? 'Counter 2' : 'Pending'}</text>
+      <text x="${passX + 310}" y="${(passY + 694).toFixed(1)}" font-family="DM Sans" font-size="15" fill="#6E6E68">Assigned Counter</text>
+      <text x="${passX + 310}" y="${(passY + 736).toFixed(1)}" font-family="JetBrains Mono" font-size="30" font-weight="600" fill="${isCalled ? '#2C5F4F' : '#141413'}">${isCalled ? 'Counter 2' : 'Pending'}</text>
 
-      <text x="${passX + passW - 62}" y="${(passY + 694).toFixed(1)}" text-anchor="end" font-family="DM Sans" font-size="15" fill="#6E6E68">Grace Window</text>
-      <text x="${passX + passW - 62}" y="${(passY + 736).toFixed(1)}" text-anchor="end" font-family="JetBrains Mono" font-size="30" font-weight="600" fill="#2C5F4F">10 min</text>
+      <!-- One-Tap Copy Pass Link Pill -->
+      <rect x="${passX + passW - 236}" y="${(passY + 686).toFixed(1)}" width="174" height="48" rx="24" fill="${isCalled ? '#EDF3F0' : '#F8F8F6'}" stroke="${isCalled ? '#2C5F4F' : '#E8E8E3'}" stroke-width="1.5" />
+      <text x="${passX + passW - 149}" y="${(passY + 716).toFixed(1)}" text-anchor="middle" font-family="DM Sans" font-size="15" font-weight="600" fill="${isCalled ? '#2C5F4F' : '#141413'}">${isCalled ? 'Link Copied ✓' : 'Copy Pass Link'}</text>
     </g>
   `;
 
@@ -821,7 +839,9 @@ function renderScene5(t: number, rms: number): ScenePayload {
       service: 'Admission Office',
       token: 'ADM-014',
       state: 'SERVING',
-      active: '14/40 · 3 wait',
+      active: '14 active · 3 wait',
+      used: 14,
+      max: 40,
       x: 68,
       y: 266,
       highlight: false,
@@ -831,8 +851,10 @@ function renderScene5(t: number, rms: number): ScenePayload {
       prefix: 'FEE',
       service: 'Accounts &amp; Fee Desk',
       token: isCalled ? 'FEE-019' : 'FEE-018',
-      state: isCalled ? 'PROCEED NOW · VOICE CHIME' : 'SERVING',
-      active: '12/30 · 2 wait',
+      state: isCalled ? 'PROCEED NOW · ANNOUNCING' : 'SERVING',
+      active: '12 active · 2 wait',
+      used: 12,
+      max: 30,
       x: 650,
       y: 266,
       highlight: isCalled,
@@ -843,7 +865,9 @@ function renderScene5(t: number, rms: number): ScenePayload {
       service: 'Hostel &amp; Housing',
       token: 'HST-008',
       state: 'SERVING',
-      active: '9/35 · 2 wait',
+      active: '9 active · 2 wait',
+      used: 9,
+      max: 35,
       x: 68,
       y: 632,
       highlight: false,
@@ -854,7 +878,9 @@ function renderScene5(t: number, rms: number): ScenePayload {
       service: 'Scholarship Cell',
       token: 'SCH-011',
       state: 'SERVING',
-      active: '18/25 · 1 wait',
+      active: '19 active · 1 wait',
+      used: 19,
+      max: 25,
       x: 650,
       y: 632,
       highlight: false,
@@ -868,6 +894,11 @@ function renderScene5(t: number, rms: number): ScenePayload {
       const fill = c.highlight ? '#1B2E28' : '#1C1C1A';
       const stroke = c.highlight ? '#2C5F4F' : '#2C2C29';
       const stateColor = c.highlight ? '#8EC5B1' : '#5CC49A';
+      const ratio = c.used / c.max;
+      const pct = Math.round(ratio * 100);
+      const openSlots = Math.max(0, c.max - c.used);
+      const barCol = ratio >= 0.75 ? '#E3A64B' : '#4FA68B';
+      const barW = 480 * ratio * easeOutQuart(progress(localT, 0.25 + idx * 0.06, 0.95 + idx * 0.06));
 
       return `
         <g opacity="${easeOutCubic(progress(localT, 0.08 + idx * 0.06, 0.42 + idx * 0.06)).toFixed(3)}">
@@ -877,14 +908,20 @@ function renderScene5(t: number, rms: number): ScenePayload {
               : ''
           }
           <rect x="${c.x}" y="${y.toFixed(1)}" width="548" height="332" rx="28" fill="${fill}" stroke="${stroke}" stroke-width="${c.highlight ? 2.5 : 1.5}" />
-          <text x="${c.x + 34}" y="${(y + 52).toFixed(1)}" font-family="JetBrains Mono" font-size="16" font-weight="500" fill="#9A9A92">${c.name} · ${c.prefix}</text>
-          <circle cx="${c.x + 448}" cy="${(y + 46).toFixed(1)}" r="4.5" fill="#5CC49A" />
-          <text x="${c.x + 462}" y="${(y + 52).toFixed(1)}" font-family="JetBrains Mono" font-size="14" font-weight="600" fill="#5CC49A">OPEN</text>
-          <text x="${c.x + 34}" y="${(y + 98).toFixed(1)}" font-family="Outfit" font-size="30" font-weight="600" fill="#FFFFFF">${c.service}</text>
+          <text x="${c.x + 34}" y="${(y + 50).toFixed(1)}" font-family="JetBrains Mono" font-size="16" font-weight="500" fill="#9A9A92">${c.name} · ${c.prefix}</text>
+          <circle cx="${c.x + 448}" cy="${(y + 44).toFixed(1)}" r="4.5" fill="#5CC49A" />
+          <text x="${c.x + 462}" y="${(y + 50).toFixed(1)}" font-family="JetBrains Mono" font-size="14" font-weight="600" fill="#5CC49A">OPEN</text>
+          <text x="${c.x + 34}" y="${(y + 92).toFixed(1)}" font-family="Outfit" font-size="29" font-weight="600" fill="#FFFFFF">${c.service}</text>
 
-          <text x="${c.x + 34}" y="${(y + 236).toFixed(1)}" font-family="JetBrains Mono" font-size="74" font-weight="600" letter-spacing="-2" fill="#FFFFFF">${c.token}</text>
-          <text x="${c.x + 34}" y="${(y + 280).toFixed(1)}" font-family="JetBrains Mono" font-size="14" font-weight="600" letter-spacing="1.2" fill="${stateColor}">${c.state}</text>
-          <text x="${c.x + 514}" y="${(y + 280).toFixed(1)}" text-anchor="end" font-family="JetBrains Mono" font-size="14" font-weight="500" fill="#9A9A92">${c.active}</text>
+          <text x="${c.x + 34}" y="${(y + 206).toFixed(1)}" font-family="JetBrains Mono" font-size="70" font-weight="600" letter-spacing="-2" fill="#FFFFFF">${c.token}</text>
+          <text x="${c.x + 34}" y="${(y + 244).toFixed(1)}" font-family="JetBrains Mono" font-size="13" font-weight="600" letter-spacing="1.1" fill="${stateColor}">${c.state}</text>
+          <text x="${c.x + 514}" y="${(y + 244).toFixed(1)}" text-anchor="end" font-family="JetBrains Mono" font-size="13" font-weight="500" fill="#9A9A92">${c.active}</text>
+
+          <!-- Dark-Theme Live CapacityMeter -->
+          <text x="${c.x + 34}" y="${(y + 282).toFixed(1)}" font-family="DM Sans" font-size="12" font-weight="500" fill="${ratio >= 0.75 ? '#E9BE78' : '#8C8B84'}">${ratio >= 0.75 ? 'Filling fast' : 'Desk capacity'}</text>
+          <text x="${c.x + 514}" y="${(y + 282).toFixed(1)}" text-anchor="end" font-family="JetBrains Mono" font-size="12" font-weight="500" fill="#D4D4CD">${openSlots} of ${c.max} open · ${pct}%</text>
+          <rect x="${c.x + 34}" y="${(y + 294).toFixed(1)}" width="480" height="5" rx="2.5" fill="#2C2C29" />
+          <rect x="${c.x + 34}" y="${(y + 294).toFixed(1)}" width="${barW.toFixed(1)}" height="5" rx="2.5" fill="${barCol}" />
         </g>
       `;
     })
@@ -912,6 +949,10 @@ function renderScene5(t: number, rms: number): ScenePayload {
     })
     .join('');
 
+  const eq1 = (6 + Math.abs(Math.sin(t * 9.5)) * 12).toFixed(1);
+  const eq2 = (6 + Math.abs(Math.sin(t * 9.5 + 1.4)) * 14).toFixed(1);
+  const eq3 = (6 + Math.abs(Math.sin(t * 9.5 + 2.8)) * 11).toFixed(1);
+
   const body = `
     <rect width="1268" height="${HEIGHT}" fill="#141413" />
     <rect x="1268" y="0" width="652" height="${HEIGHT}" fill="#FFFFFF" />
@@ -922,14 +963,22 @@ function renderScene5(t: number, rms: number): ScenePayload {
       ${brandMarkSvg(86, 42, 16, true)}
       <text x="116" y="51" font-family="Outfit" font-size="26" font-weight="600" letter-spacing="-0.5" fill="#FFFFFF">campus<tspan font-weight="400" fill="#9A9A92">flow</tspan></text>
 
-      <circle cx="1416" cy="42" r="4.5" fill="#5CC49A" />
-      <text x="1432" y="48" font-family="JetBrains Mono" font-size="15" font-weight="500" fill="#9A9A92">SYNCED LIVE · IST</text>
-      <text x="1764" y="49" text-anchor="end" font-family="JetBrains Mono" font-size="20" font-weight="600" fill="#FFFFFF">10:42 AM</text>
+      <circle cx="1222" cy="42" r="4.5" fill="#5CC49A" />
+      <text x="1238" y="48" font-family="JetBrains Mono" font-size="14" font-weight="500" fill="#9A9A92">SYNCED LIVE · IST</text>
+      <text x="1520" y="49" text-anchor="end" font-family="JetBrains Mono" font-size="19" font-weight="600" fill="#FFFFFF">10:42 AM</text>
       ${soundWavesSvg}
-      <rect x="1788" y="23" width="96" height="38" rx="19" fill="#2C5F4F" />
-      <text x="1836" y="47" text-anchor="middle" font-family="DM Sans" font-size="14" font-weight="600" fill="#FFFFFF">Sound On</text>
 
-      <text x="68" y="148" font-family="JetBrains Mono" font-size="14" font-weight="500" letter-spacing="1.4" fill="#9A9A92">05 / 07  ·  SYNCHRONIZED LOBBY TV DISPLAY</text>
+      <!-- Segmented Sound On | Voice | Chime | Test Bar -->
+      <rect x="1548" y="21" width="336" height="42" rx="21" fill="#1B2E28" stroke="#2C5F4F" stroke-width="1.5" />
+      <rect x="1553" y="26" width="102" height="32" rx="16" fill="#2C5F4F" />
+      <text x="1604" y="47" text-anchor="middle" font-family="DM Sans" font-size="13" font-weight="600" fill="#FFFFFF">Sound On</text>
+      <rect x="1663" y="26" width="144" height="32" rx="16" fill="#141413" />
+      <rect x="1667" y="29" width="68" height="26" rx="13" fill="#FFFFFF" />
+      <text x="1701" y="46" text-anchor="middle" font-family="DM Sans" font-size="12" font-weight="600" fill="#141413">Voice</text>
+      <text x="1772" y="46" text-anchor="middle" font-family="DM Sans" font-size="12" font-weight="500" fill="#A8C8BC">Chime</text>
+      <text x="1846" y="47" text-anchor="middle" font-family="DM Sans" font-size="13" font-weight="600" fill="#A8C8BC">Test</text>
+
+      <text x="68" y="148" font-family="JetBrains Mono" font-size="14" font-weight="500" letter-spacing="1.4" fill="#9A9A92">05 / 07  ·  SYNCHRONIZED LOBBY TV &amp; SPOKEN CALLOUTS</text>
       <text x="68" y="210" font-family="Outfit" font-size="52" font-weight="600" letter-spacing="-1.6" fill="#FFFFFF">Now Serving</text>
       <line x1="68" y1="236" x2="1198" y2="236" stroke="#2C2C29" stroke-width="1.5" />
 
@@ -937,9 +986,13 @@ function renderScene5(t: number, rms: number): ScenePayload {
         isCalled
           ? `
             <g opacity="${callHighlightP.toFixed(3)}" transform="translate(${lerp(24, 0, callHighlightP).toFixed(1)}, 0)">
-              <rect x="876" y="132" width="322" height="82" rx="20" fill="#1B2E28" stroke="#2C5F4F" stroke-width="2" />
-              <text x="1172" y="162" text-anchor="end" font-family="JetBrains Mono" font-size="12" font-weight="600" letter-spacing="1.4" fill="#8EC5B1">JUST CALLED · AUDIO ON</text>
-              <text x="1172" y="196" text-anchor="end" font-family="JetBrains Mono" font-size="22" font-weight="600" fill="#FFFFFF">FEE-019 → Counter 2</text>
+              <rect x="730" y="128" width="468" height="88" rx="22" fill="#1B2E28" stroke="#2C5F4F" stroke-width="2" />
+              <!-- Live 3-Bar Speaking Equalizer (cleanly left of text) -->
+              <rect x="910" y="${(160 - Number(eq1)).toFixed(1)}" width="3" height="${eq1}" rx="1.5" fill="#8EC5B1" />
+              <rect x="916" y="${(160 - Number(eq2)).toFixed(1)}" width="3" height="${eq2}" rx="1.5" fill="#8EC5B1" />
+              <rect x="922" y="${(160 - Number(eq3)).toFixed(1)}" width="3" height="${eq3}" rx="1.5" fill="#8EC5B1" />
+              <text x="1172" y="160" text-anchor="end" font-family="JetBrains Mono" font-size="12" font-weight="600" letter-spacing="1.4" fill="#8EC5B1">ANNOUNCING · VOICE + CHIME</text>
+              <text x="1172" y="196" text-anchor="end" font-family="JetBrains Mono" font-size="21" font-weight="600" fill="#FFFFFF">“Token F E E, 019 → Counter 2”</text>
             </g>
           `
           : ''
@@ -1156,8 +1209,8 @@ function renderScene7(t: number, rms: number, voRms: number): ScenePayload {
 
       <!-- Full 6-Feature Capability Ribbon -->
       <g opacity="${ribbonIn.toFixed(3)}">
-        <line x1="480" y1="696" x2="1440" y2="696" stroke="#E8E8E3" stroke-width="1.5" />
-        <text x="960" y="750" text-anchor="middle" font-family="JetBrains Mono" font-size="16" font-weight="600" letter-spacing="1.4" fill="#2C5F4F">QR SCAN  ·  DIGITAL PASS  ·  STAFF DESK  ·  LOBBY TV  ·  ANALYTICS  ·  VOICE CHIMES</text>
+        <line x1="420" y1="696" x2="1500" y2="696" stroke="#E8E8E3" stroke-width="1.5" />
+        <text x="960" y="750" text-anchor="middle" font-family="JetBrains Mono" font-size="16" font-weight="600" letter-spacing="1.4" fill="#2C5F4F">QUICK JOIN  ·  FIND MY PASS  ·  CAPACITY METERS  ·  STAFF DESK  ·  SPOKEN LOBBY TV  ·  ANALYTICS</text>
       </g>
     </g>
   `;

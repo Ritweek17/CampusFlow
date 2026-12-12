@@ -129,6 +129,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  lookupTokens: (q: string) =>
+    request<{ tokens: TokenStatusDetail[] }>(`/api/tokens/lookup?q=${encodeURIComponent(q)}`),
   getTokenStatus: (tokenId: string) =>
     request<{ token: TokenStatusDetail }>(`/api/tokens/${encodeURIComponent(tokenId)}/status`),
   cancelToken: (tokenId: string) =>

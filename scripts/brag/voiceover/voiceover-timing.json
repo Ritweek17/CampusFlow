@@ -13,15 +13,15 @@
     {
       "id": "02-portal-qr",
       "startSec": 4.48,
-      "durationSec": 3.716917,
-      "endSec": 8.197,
+      "durationSec": 3.951333,
+      "endSec": 8.431,
       "speed": 0.98
     },
     {
       "id": "03-digital-pass",
       "startSec": 9.75,
-      "durationSec": 4.331667,
-      "endSec": 14.082,
+      "durationSec": 3.782417,
+      "endSec": 13.532,
       "speed": 0.98
     },
     {
@@ -34,8 +34,8 @@
     {
       "id": "05-lobby-display",
       "startSec": 19.72,
-      "durationSec": 4.063292,
-      "endSec": 23.783,
+      "durationSec": 3.628833,
+      "endSec": 23.349,
       "speed": 0.98
     },
     {

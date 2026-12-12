@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Monitor,
+  Search,
   Ticket,
   Users,
   X,
@@ -17,6 +18,13 @@ import { api } from '../lib/api';
 import { useQueueSocket } from '../lib/socket';
 import { formatEstimatedTurnTime, formatEta } from '../lib/format';
 import { unlockAudio } from '../lib/sound';
+import {
+  clearSavedStudentProfile,
+  getSavedStudentProfile,
+  saveStudentProfile,
+} from '../lib/studentProfile';
+import { CapacityMeter } from '../components/CapacityMeter';
+import { FindPassModal } from '../components/FindPassModal';
 import { StatusPill } from '../components/StatusPill';
 import { useToast } from '../components/Toast';
 import { ACTIVE_TOKEN_STORAGE_KEY } from './Home';
@@ -42,6 +50,8 @@ export function ScanHub() {
   const [error, setError] = useState<string | null>(null);
   const [issuedToken, setIssuedToken] = useState<TokenStatusDetail | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [findPassOpen, setFindPassOpen] = useState(false);
+  const [wasAutofilled, setWasAutofilled] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
@@ -125,6 +135,16 @@ export function ScanHub() {
 
   const handleOpenBooking = (opt: CounterCardOption) => {
     setError(null);
+    const saved = getSavedStudentProfile();
+    if (saved) {
+      setStudentIdentifier(saved.studentIdentifier);
+      setStudentName(saved.studentName ?? '');
+      setWasAutofilled(true);
+    } else {
+      setStudentIdentifier('');
+      setStudentName('');
+      setWasAutofilled(false);
+    }
     setBookingOption(opt);
   };
 
@@ -146,11 +166,10 @@ export function ScanHub() {
         reserveForClosed: isClosedReserve,
       });
 
+      saveStudentProfile(studentIdentifier.trim(), studentName.trim() || undefined);
       window.localStorage.setItem(ACTIVE_TOKEN_STORAGE_KEY, token.id);
       setIssuedToken(token);
       setBookingOption(null);
-      setStudentIdentifier('');
-      setStudentName('');
       await fetchLiveBoard();
 
       pushToast(
@@ -185,8 +204,8 @@ export function ScanHub() {
             </span>
           </Link>
 
-          <div className="flex items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-[#6E6E68]">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[#6E6E68] mr-1">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   socketState === 'connected' ? 'bg-[#2C5F4F]' : 'bg-[#A66E1B]'
@@ -194,9 +213,17 @@ export function ScanHub() {
               />
               Live Sync
             </span>
+            <button
+              type="button"
+              onClick={() => setFindPassOpen(true)}
+              className="inline-flex items-center gap-1 rounded-full border border-[#E8E8E3] bg-white px-3 py-1 font-medium text-[#141413] hover:border-[#141413] transition-colors whitespace-nowrap"
+            >
+              <Search className="h-3 w-3 text-[#2C5F4F]" />
+              Find Pass
+            </button>
             <Link
               to="/display"
-              className="inline-flex items-center gap-1 rounded-full border border-[#E8E8E3] bg-white px-3 py-1 font-medium text-[#141413] hover:border-[#141413] transition-colors"
+              className="inline-flex items-center gap-1 rounded-full border border-[#E8E8E3] bg-white px-3 py-1 font-medium text-[#141413] hover:border-[#141413] transition-colors whitespace-nowrap"
             >
               <Monitor className="h-3 w-3" />
               Display
@@ -299,8 +326,9 @@ export function ScanHub() {
               return (
                 <div
                   key={opt.key}
-                  className={`cf-card rounded-3xl p-5 transition-colors ${
-                    isFull ? 'border-[#F2D5D5] bg-[#FFFCFC]' : 'hover:border-[#C9D6D0]'
+                  style={{ animationDelay: `${Math.min(idx, 5) * 50}ms` }}
+                  className={`cf-card cf-fade-up cf-card-interactive rounded-3xl p-5 ${
+                    isFull ? 'border-[#F2D5D5] bg-[#FFFCFC]' : ''
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -345,7 +373,15 @@ export function ScanHub() {
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#EFEFEA] pt-3.5">
+                  <CapacityMeter
+                    activeCount={svc.activeCount}
+                    maxQueueCapacity={svc.maxQueueCapacity}
+                    isQueueFull={svc.isQueueFull}
+                    compact
+                    className="mt-4"
+                  />
+
+                  <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-[#EFEFEA] pt-3.5">
                     <span className="font-mono text-[11px] text-[#9A9A92]">{svc.openingHours}</span>
 
                     {isFull ? (
@@ -390,11 +426,11 @@ export function ScanHub() {
           role="dialog"
           aria-modal="true"
           onClick={() => !submitting && setBookingOption(null)}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#141413]/50 p-0 sm:items-center sm:p-4 backdrop-blur-xs"
+          className="cf-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#141413]/50 p-0 sm:items-center sm:p-4 backdrop-blur-xs"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[#E8E8E3] bg-white p-6 shadow-2xl"
+            className="cf-sheet-in w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[#E8E8E3] bg-white p-6 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-[#EFEFEA] pb-4">
               <div>
@@ -456,9 +492,25 @@ export function ScanHub() {
 
             <form onSubmit={handleConfirmBooking} className="mt-4 space-y-3.5">
               <div>
-                <label htmlFor="modal-roll" className="block text-xs font-medium text-[#141413]">
-                  Roll Number or Phone Number <span className="text-[#B83737]">*</span>
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="modal-roll" className="block text-xs font-medium text-[#141413]">
+                    Roll Number or Phone Number <span className="text-[#B83737]">*</span>
+                  </label>
+                  {wasAutofilled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearSavedStudentProfile();
+                        setStudentIdentifier('');
+                        setStudentName('');
+                        setWasAutofilled(false);
+                      }}
+                      className="text-[11px] font-medium text-[#6E6E68] hover:text-[#141413] underline underline-offset-2"
+                    >
+                      Clear saved
+                    </button>
+                  )}
+                </div>
                 <input
                   id="modal-roll"
                   type="text"
@@ -524,6 +576,8 @@ export function ScanHub() {
           </div>
         </div>
       )}
+
+      <FindPassModal open={findPassOpen} onClose={() => setFindPassOpen(false)} />
     </div>
   );
 }
