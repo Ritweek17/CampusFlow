@@ -125,7 +125,10 @@ export function StaffDesk() {
     rooms,
     enabled: Boolean(user),
     onMessage: (msg) => {
-      if (
+      if (msg.type === 'queue:slot_freed') {
+        pushToast('Slot Free — Queue Reopened', msg.message, 'success');
+        refreshAll();
+      } else if (
         msg.type === 'queue:updated' ||
         msg.type === 'display:refresh' ||
         msg.type === 'token:called' ||
@@ -192,7 +195,7 @@ export function StaffDesk() {
       if (!activeToken || busyAction) return;
       setBusyAction(nextState);
       try {
-        await api.updateTokenState(activeToken.id, nextState);
+        const result = await api.updateTokenState(activeToken.id, nextState);
         const label =
           nextState === 'SERVING'
             ? `Serving ${activeToken.tokenCode}`
@@ -201,10 +204,12 @@ export function StaffDesk() {
             : `Skipped ${activeToken.tokenCode}`;
         pushToast(
           label,
-          nextState === 'SKIPPED'
+          result.slotFreed
+            ? 'Slot freed — queue has automatically reopened for students!'
+            : nextState === 'SKIPPED'
             ? 'Student has 10 minutes to re-queue (+3 offset).'
             : nextState === 'SERVED'
-            ? 'Service time recorded and rolling average updated.'
+            ? 'Queue count updated and service time recorded.'
             : 'Service timer started.',
           nextState === 'SKIPPED' ? 'warning' : 'success'
         );
@@ -221,6 +226,42 @@ export function StaffDesk() {
     },
     [activeToken, busyAction, pushToast, refreshAll]
   );
+
+  const handleServeAndCallNext = useCallback(async () => {
+    if (!activeToken || !selectedCounter || busyAction) return;
+    setBusyAction('serve-next');
+    try {
+      const doneCode = activeToken.tokenCode;
+      await api.updateTokenState(activeToken.id, 'SERVED');
+      if (selectedCounter.status === 'OPEN' && waitingQueue.length > 0) {
+        try {
+          const { token: nextTok } = await api.callNextToken(selectedCounter.id);
+          pushToast(
+            `Completed ${doneCode} → Called ${nextTok.tokenCode}`,
+            `Queue count decremented; ${nextTok.studentIdentifier} notified.`,
+            'success'
+          );
+        } catch {
+          pushToast(
+            `Completed ${doneCode}`,
+            'Queue count decremented. No more waiting tokens.',
+            'success'
+          );
+        }
+      } else {
+        pushToast(`Completed ${doneCode}`, 'Queue count decremented.', 'success');
+      }
+      await refreshAll();
+    } catch (err) {
+      pushToast(
+        'Action Failed',
+        err instanceof Error ? err.message : 'Could not complete token.',
+        'error'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }, [activeToken, selectedCounter, waitingQueue.length, busyAction, pushToast, refreshAll]);
 
   const openTransferModal = useCallback(() => {
     if (!activeToken) return;
@@ -417,24 +458,31 @@ export function StaffDesk() {
                   >
                     {counter.serviceCodePrefix}
                   </span>
+                  {counter.isQueueFull && (
+                    <span className="rounded bg-[#E11D48] px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                      FULL
+                    </span>
+                  )}
                 </div>
                 <p
-                  className={`text-[11px] ${
+                  className={`text-[11px] tabular-nums ${
                     isSelected ? 'text-[#CBD5E1]' : 'text-[#64748B]'
                   }`}
                 >
-                  {counter.serviceName} · {counter.waitingCount} waiting
+                  {counter.serviceName} · {counter.activeCount} active ({counter.waitingCount} wait)
                 </p>
               </div>
               <span
                 className={`h-2.5 w-2.5 rounded-full shrink-0 ${
-                  counter.status === 'OPEN'
+                  counter.isQueueFull
+                    ? 'bg-[#F43F5E]'
+                    : counter.status === 'OPEN'
                     ? 'bg-[#10B981]'
                     : counter.status === 'PAUSED'
                     ? 'bg-[#F59E0B]'
                     : 'bg-[#F43F5E]'
                 }`}
-                aria-label={counter.status}
+                aria-label={counter.isQueueFull ? 'FULL' : counter.status}
               />
             </button>
           );
@@ -452,23 +500,28 @@ export function StaffDesk() {
                   <p className="text-sm font-bold text-[#0F172A]">
                     {selectedCounter.name} · {selectedCounter.serviceName}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#64748B]">
+                  <p className="mt-0.5 text-xs text-[#64748B] tabular-nums">
                     {selectedCounter.currentStaffName
                       ? `Assigned to ${selectedCounter.currentStaffName}`
                       : 'Unassigned counter'}{' '}
-                    · Hours: {selectedCounter.openingHours}
+                    · {selectedCounter.activeCount}/{selectedCounter.maxQueueCapacity} active (
+                    {selectedCounter.waitingCount} wait · {selectedCounter.inServiceCount} at counter)
                   </p>
                 </div>
-                <StatusPill status={selectedCounter.status} />
+                <div className="flex items-center gap-2">
+                  {selectedCounter.isQueueFull && <StatusPill status="FULL" />}
+                  <StatusPill status={selectedCounter.status} />
+                </div>
               </div>
 
               {activeToken ? (
                 <div className="py-6">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <StatusPill status={activeToken.status} />
                         {activeToken.priority === 1 && <StatusPill status="PRIORITY" />}
+                        {activeToken.isReserved && <StatusPill status="RESERVED" />}
                       </div>
                       <p className="mt-3 font-mono text-6xl font-extrabold tracking-tight tabular-nums text-[#0F172A] sm:text-7xl">
                         {activeToken.tokenCode}
@@ -530,7 +583,7 @@ export function StaffDesk() {
                       disabled={busyAction !== null}
                       onClick={() => handleTokenTransition('SERVED')}
                       className={`flex min-h-[50px] items-center justify-between rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-xs disabled:opacity-60 transition-colors ${
-                        activeToken.status === 'SERVING'
+                        activeToken.status === 'SERVING' && !(selectedCounter.status === 'OPEN' && waitingQueue.length > 0)
                           ? 'bg-[#059669] hover:bg-[#047857] sm:col-span-2'
                           : 'bg-[#0F172A] hover:bg-[#1E293B]'
                       }`}
@@ -543,6 +596,25 @@ export function StaffDesk() {
                         C
                       </kbd>
                     </button>
+
+                    {selectedCounter.status === 'OPEN' && waitingQueue.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={handleServeAndCallNext}
+                        className={`flex min-h-[50px] items-center justify-between rounded-xl bg-[#2563EB] px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors ${
+                          activeToken.status === 'CALLED' ? 'sm:col-span-2' : ''
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Megaphone className="h-4 w-4" />
+                          {busyAction === 'serve-next' ? 'Advancing...' : 'Served & Call Next'}
+                        </span>
+                        <span className="rounded border border-white/25 bg-white/15 px-1.5 py-0.5 font-mono text-[10px] tabular-nums">
+                          {waitingQueue[0].tokenCode}
+                        </span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -673,8 +745,8 @@ export function StaffDesk() {
             </div>
 
             {selectedCounter && (
-              <span className="rounded bg-[#EFF6FF] px-2 py-0.5 font-mono text-xs font-bold text-[#2563EB]">
-                {selectedCounter.serviceCodePrefix} Queue
+              <span className="rounded bg-[#EFF6FF] px-2 py-0.5 font-mono text-xs font-bold tabular-nums text-[#2563EB]">
+                {selectedCounter.activeCount}/{selectedCounter.maxQueueCapacity} active
               </span>
             )}
           </div>
@@ -689,7 +761,7 @@ export function StaffDesk() {
                 {waitingQueue.map((item, idx) => (
                   <li key={item.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="w-5 font-mono text-xs tabular-nums text-[#64748B]">
                           #{idx + 1}
                         </span>
@@ -697,6 +769,7 @@ export function StaffDesk() {
                           {item.tokenCode}
                         </span>
                         {item.priority === 1 && <StatusPill status="PRIORITY" />}
+                        {item.isReserved && <StatusPill status="RESERVED" />}
                         {item.requeueCount > 0 && (
                           <span className="rounded bg-[#FFFBEB] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#B45309]">
                             RE-QUEUED
@@ -795,17 +868,22 @@ export function StaffDesk() {
                 <button
                   key={svc.id}
                   type="button"
+                  disabled={svc.isQueueFull}
                   onClick={() => setTargetServiceId(svc.id)}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                  className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${
                     targetServiceId === svc.id
                       ? 'border-[#2563EB] bg-[#EFF6FF]'
                       : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9]'
                   }`}
                 >
                   <div>
-                    <p className="text-sm font-semibold text-[#0F172A]">{svc.name}</p>
-                    <p className="text-xs text-[#64748B]">
-                      {svc.waitingCount} waiting · {svc.openCounters} open counter(s)
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-[#0F172A]">{svc.name}</p>
+                      {svc.isQueueFull && <StatusPill status="FULL" />}
+                    </div>
+                    <p className="text-xs tabular-nums text-[#64748B]">
+                      {svc.activeCount}/{svc.maxQueueCapacity} active · {svc.waitingCount} wait ·{' '}
+                      {svc.openCounters} open counter(s)
                     </p>
                   </div>
                   <span className="rounded bg-white px-2 py-0.5 font-mono text-xs font-bold text-[#2563EB]">

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import type { AppBindings } from '../lib/types';
-import type { AppVariables } from '../middleware/auth';
-import { listServicesWithStats } from '../lib/db';
+import type { AppBindings } from '../lib/types.ts';
+import type { AppVariables } from '../middleware/auth.ts';
+import { listServicesWithStats } from '../lib/db.ts';
 
 export const serviceRoutes = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
 

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS services (
   rolling_avg_sec INTEGER NOT NULL DEFAULT 180,
   opening_hours TEXT NOT NULL DEFAULT '09:30 AM – 04:30 PM',
   next_open_label TEXT NOT NULL DEFAULT 'Tomorrow 09:30 AM IST',
+  max_queue_capacity INTEGER NOT NULL DEFAULT 999,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS tokens (
   counter_id TEXT REFERENCES counters(id),
   status TEXT NOT NULL CHECK(status IN ('WAITING', 'CALLED', 'SERVING', 'SERVED', 'SKIPPED', 'CANCELLED')),
   priority INTEGER NOT NULL DEFAULT 0,
+  is_reserved INTEGER NOT NULL DEFAULT 0,
   requeue_count INTEGER NOT NULL DEFAULT 0,
   sort_timestamp INTEGER NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

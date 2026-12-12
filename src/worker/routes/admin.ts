@@ -1,15 +1,15 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { AppBindings } from '../lib/types';
-import type { AppVariables } from '../middleware/auth';
+import type { AppBindings } from '../lib/types.ts';
+import type { AppVariables } from '../middleware/auth.ts';
 import {
   getAdminAnalytics,
   listCountersWithDetails,
   listServicesWithStats,
   seedCampusDatabase,
-} from '../lib/db';
-import { generateId } from '../lib/crypto';
-import { requireAuth } from '../middleware/auth';
+} from '../lib/db.ts';
+import { generateId } from '../lib/crypto.ts';
+import { requireAuth } from '../middleware/auth.ts';
 
 const createServiceSchema = z.object({
   name: z.string().trim().min(2, 'Service name is required.').max(60),
@@ -23,6 +23,7 @@ const createServiceSchema = z.object({
   defaultServiceSec: z.number().int().min(30).max(1800).optional().default(180),
   openingHours: z.string().trim().max(80).optional().default('09:30 AM – 04:30 PM'),
   nextOpenLabel: z.string().trim().max(80).optional().default('Opens 09:30 AM IST'),
+  maxQueueCapacity: z.number().int().min(1).max(999).optional().default(999),
 });
 
 const updateServiceSchema = z.object({
@@ -31,6 +32,7 @@ const updateServiceSchema = z.object({
   defaultServiceSec: z.number().int().min(30).max(1800).optional(),
   openingHours: z.string().trim().max(80).optional(),
   nextOpenLabel: z.string().trim().max(80).optional(),
+  maxQueueCapacity: z.number().int().min(1).max(999).optional(),
   isActive: z.boolean().optional(),
   deskState: z.enum(['OPEN', 'PAUSED', 'CLOSED']).optional(),
 });
@@ -71,8 +73,8 @@ adminRoutes.post('/services', async (c) => {
   const id = generateId('svc');
   await c.env.DB.prepare(
     `INSERT INTO services
-       (id, name, code_prefix, description, default_service_sec, rolling_avg_sec, opening_hours, next_open_label, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+       (id, name, code_prefix, description, default_service_sec, rolling_avg_sec, opening_hours, next_open_label, max_queue_capacity, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
   )
     .bind(
       id,
@@ -82,7 +84,8 @@ adminRoutes.post('/services', async (c) => {
       parsed.data.defaultServiceSec,
       parsed.data.defaultServiceSec,
       parsed.data.openingHours,
-      parsed.data.nextOpenLabel
+      parsed.data.nextOpenLabel,
+      parsed.data.maxQueueCapacity
     )
     .run();
 
@@ -108,6 +111,7 @@ adminRoutes.patch('/services/:id', async (c) => {
       default_service_sec: number;
       opening_hours: string | null;
       next_open_label: string | null;
+      max_queue_capacity: number | null;
       is_active: number;
     }>();
 
@@ -120,6 +124,7 @@ adminRoutes.patch('/services/:id', async (c) => {
   const nextDef = parsed.data.defaultServiceSec ?? Number(existing.default_service_sec);
   const nextHours = parsed.data.openingHours ?? existing.opening_hours ?? '09:30 AM – 04:30 PM';
   const nextOpen = parsed.data.nextOpenLabel ?? existing.next_open_label ?? 'Opens 09:30 AM IST';
+  const nextCapacity = parsed.data.maxQueueCapacity ?? Number(existing.max_queue_capacity ?? 999);
   let nextActive =
     parsed.data.isActive !== undefined ? (parsed.data.isActive ? 1 : 0) : Number(existing.is_active);
 
@@ -140,10 +145,10 @@ adminRoutes.patch('/services/:id', async (c) => {
 
   await c.env.DB.prepare(
     `UPDATE services
-     SET name = ?, description = ?, default_service_sec = ?, opening_hours = ?, next_open_label = ?, is_active = ?
+     SET name = ?, description = ?, default_service_sec = ?, opening_hours = ?, next_open_label = ?, max_queue_capacity = ?, is_active = ?
      WHERE id = ?`
   )
-    .bind(nextName, nextDesc, nextDef, nextHours, nextOpen, nextActive, id)
+    .bind(nextName, nextDesc, nextDef, nextHours, nextOpen, nextCapacity, nextActive, id)
     .run();
 
   const services = await listServicesWithStats(c.env.DB, true);

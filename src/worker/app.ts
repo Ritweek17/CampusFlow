@@ -1,18 +1,25 @@
 import { Hono } from 'hono';
-import type { AppBindings } from './lib/types';
-import type { AppVariables } from './middleware/auth';
-import { getAuthenticatedUser } from './middleware/auth';
-import { seedCampusDatabase } from './lib/db';
-import { getIstQueueDate, nowIso } from './lib/time';
-import { authRoutes } from './routes/auth';
-import { serviceRoutes } from './routes/services';
-import { tokenRoutes } from './routes/tokens';
-import { counterRoutes } from './routes/counters';
-import { displayRoutes } from './routes/display';
-import { adminRoutes } from './routes/admin';
+import type { AppBindings } from './lib/types.ts';
+import type { AppVariables } from './middleware/auth.ts';
+import { getAuthenticatedUser } from './middleware/auth.ts';
+import { seedCampusDatabase } from './lib/db.ts';
+import { getIstQueueDate, nowIso } from './lib/time.ts';
+import { authRoutes } from './routes/auth.ts';
+import { serviceRoutes } from './routes/services.ts';
+import { tokenRoutes } from './routes/tokens.ts';
+import { counterRoutes } from './routes/counters.ts';
+import { displayRoutes } from './routes/display.ts';
+import { adminRoutes } from './routes/admin.ts';
 
 export function createApiApp() {
   const app = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
+
+  // Ensure mobile browsers and proxies never serve cached queue snapshots
+  app.use('/api/*', async (c, next) => {
+    await next();
+    c.header('Cache-Control', 'no-store, no-cache, must-revalidate');
+    c.header('Pragma', 'no-cache');
+  });
 
   app.onError((err, c) => {
     console.error('[CampusFlow API Error]', err);

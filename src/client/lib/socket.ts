@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { QueueWsMessage } from '../../worker/lib/types';
+import { subscribeCrossTabSync } from './sync';
 
 export type SocketConnectionState = 'connected' | 'reconnecting' | 'offline';
 
@@ -12,15 +13,16 @@ interface UseQueueSocketOptions {
 }
 
 /**
- * Connects to `/ws?room=...` with exponential-backoff reconnection
- * AND a 15-second silent polling fallback for spotty campus Wi-Fi resilience.
+ * Connects to `/ws?room=...` with exponential-backoff reconnection,
+ * instant cross-tab/focus sync, and a 3-second polling safety net so
+ * Display Board, Staff Desk, Admin, and Student Portal never drift out of sync.
  */
 export function useQueueSocket({
   rooms,
   enabled = true,
   onMessage,
   onPollFallback,
-  pollIntervalMs = 15_000,
+  pollIntervalMs = 3_000,
 }: UseQueueSocketOptions): SocketConnectionState {
   const [state, setState] = useState<SocketConnectionState>('reconnecting');
   const onMessageRef = useRef(onMessage);
@@ -109,14 +111,21 @@ export function useQueueSocket({
 
     const scheduleReconnect = () => {
       if (disposed) return;
-      const delay = Math.min(15_000, 1000 * Math.pow(2, attempt));
-      attempt = Math.min(attempt + 1, 5);
+      const delay = Math.min(10_000, 1000 * Math.pow(2, attempt));
+      attempt = Math.min(attempt + 1, 4);
       reconnectTimer = window.setTimeout(connect, delay);
     };
 
     connect();
 
-    // 15-second silent polling fallback ensures state never goes stale
+    // Instant cross-tab, focus, and tab-visibility sync
+    const unsubscribeCrossTab = subscribeCrossTabSync(() => {
+      if (!disposed) {
+        onPollRef.current();
+      }
+    });
+
+    // Fast polling safety net ensures Display Board and all portals stay strictly synced
     const pollTimer = window.setInterval(() => {
       if (!disposed) {
         onPollRef.current();
@@ -125,6 +134,7 @@ export function useQueueSocket({
 
     return () => {
       disposed = true;
+      unsubscribeCrossTab();
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (pingTimer) window.clearInterval(pingTimer);
       window.clearInterval(pollTimer);

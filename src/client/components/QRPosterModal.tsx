@@ -1,6 +1,7 @@
-import { QRCodeSVG } from 'qrcode.react';
+import { QRCodeCanvas } from 'qrcode.react';
 import { Printer, X } from 'lucide-react';
 import type { ServiceWithStats } from '../../worker/lib/types';
+import { buildQrUrl } from '../lib/qrUrl';
 
 interface QRPosterModalProps {
   service: ServiceWithStats | null;
@@ -10,7 +11,7 @@ interface QRPosterModalProps {
 export function QRPosterModal({ service, onClose }: QRPosterModalProps) {
   if (!service) return null;
 
-  const joinUrl = `${window.location.origin}/join/${service.id}`;
+  const joinUrl = buildQrUrl(`/join/${service.id}`);
 
   return (
     <div
@@ -63,14 +64,16 @@ export function QRPosterModal({ service, onClose }: QRPosterModalProps) {
           </div>
 
           <div className="my-6 flex flex-col items-center">
-            <div className="rounded-xl border-2 border-[#0F172A] bg-white p-3">
-              <QRCodeSVG
+            <div className="rounded-xl border-2 border-[#0F172A] bg-white p-3 leading-none">
+              <QRCodeCanvas
                 value={joinUrl}
                 size={260}
-                level="L"
-                includeMargin={true}
+                level="M"
+                marginSize={4}
+                boostLevel={false}
                 fgColor="#000000"
                 bgColor="#FFFFFF"
+                className="block [image-rendering:pixelated]"
               />
             </div>
             <p className="mt-4 text-sm font-bold text-[#0F172A]">

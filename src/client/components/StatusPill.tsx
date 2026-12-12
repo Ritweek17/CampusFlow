@@ -1,6 +1,6 @@
-import type { CounterStatus, TokenStatus } from '../../worker/lib/types';
+import type { CounterStatus, DeskState, TokenStatus } from '../../worker/lib/types';
 
-type StatusValue = TokenStatus | CounterStatus | 'PRIORITY';
+type StatusValue = TokenStatus | CounterStatus | DeskState | 'PRIORITY' | 'RESERVED';
 
 const STYLE_MAP: Record<StatusValue, { dot: string; text: string; bg: string; label: string }> = {
   WAITING: {
@@ -57,11 +57,23 @@ const STYLE_MAP: Record<StatusValue, { dot: string; text: string; bg: string; la
     bg: 'bg-[#FFF1F2] border-[#FECDD3]',
     label: 'CLOSED',
   },
+  FULL: {
+    dot: 'bg-[#E11D48]',
+    text: 'text-[#BE123C]',
+    bg: 'bg-[#FFF1F2] border-[#FECDD3]',
+    label: 'TEMP CLOSED · FULL',
+  },
   PRIORITY: {
     dot: 'bg-[#2563EB]',
     text: 'text-[#1D4ED8]',
     bg: 'bg-[#EFF6FF] border-[#93C5FD]',
     label: 'PRIORITY',
+  },
+  RESERVED: {
+    dot: 'bg-[#4F46E5]',
+    text: 'text-[#4338CA]',
+    bg: 'bg-[#EEF2FF] border-[#C7D2FE]',
+    label: 'RESERVED',
   },
 };
 

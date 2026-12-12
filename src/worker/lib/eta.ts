@@ -1,4 +1,4 @@
-import type { TokenStatus } from './types';
+import type { TokenStatus } from './types.ts';
 
 export const GRACE_PERIOD_MS = 10 * 60 * 1000; // 10 minutes
 export const MIN_SERVICE_DURATION_SEC = 30;

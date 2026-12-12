@@ -1,5 +1,6 @@
 export type UserRole = 'ADMIN' | 'STAFF';
 export type CounterStatus = 'OPEN' | 'PAUSED' | 'CLOSED';
+export type DeskState = CounterStatus | 'FULL';
 export type TokenStatus =
   | 'WAITING'
   | 'CALLED'
@@ -43,6 +44,7 @@ export interface ServiceRow {
   rolling_avg_sec: number;
   opening_hours?: string | null;
   next_open_label?: string | null;
+  max_queue_capacity?: number;
   is_active: number;
   created_at: string;
 }
@@ -56,12 +58,17 @@ export interface ServiceWithStats {
   rollingAvgSec: number;
   openingHours: string;
   nextOpenLabel: string;
+  maxQueueCapacity: number;
+  availableSlots: number;
+  isQueueFull: boolean;
   isActive: boolean;
   waitingCount: number;
+  inServiceCount: number;
+  activeCount: number;
   openCounters: number;
   pausedCounters: number;
   totalCounters: number;
-  deskState: CounterStatus;
+  deskState: DeskState;
   estimatedWaitSec: number;
 }
 
@@ -85,6 +92,7 @@ export interface TokenRow {
   counter_id: string | null;
   status: TokenStatus;
   priority: number;
+  is_reserved?: number;
   requeue_count: number;
   sort_timestamp: number;
   created_at: string;
@@ -117,6 +125,10 @@ export interface TokenStatusDetail {
   counterName: string | null;
   status: TokenStatus;
   priority: number;
+  isReserved: boolean;
+  deskState: DeskState;
+  deskOpeningHours: string;
+  deskNextOpenLabel: string;
   requeueCount: number;
   positionAhead: number;
   etaSec: number;
@@ -137,11 +149,15 @@ export interface CounterWithDetails {
   serviceCodePrefix: string;
   openingHours: string;
   nextOpenLabel: string;
+  maxQueueCapacity: number;
+  isQueueFull: boolean;
   currentStaffId: string | null;
   currentStaffName: string | null;
   status: CounterStatus;
   currentToken: TokenStatusDetail | null;
   waitingCount: number;
+  inServiceCount: number;
+  activeCount: number;
 }
 
 export interface DisplaySnapshot {
@@ -157,6 +173,10 @@ export interface DisplaySnapshot {
     openingHours: string;
     nextOpenLabel: string;
     waitingCount: number;
+    inServiceCount: number;
+    activeCount: number;
+    maxQueueCapacity: number;
+    isQueueFull: boolean;
     token: {
       id: string;
       tokenCode: string;
@@ -173,6 +193,7 @@ export interface DisplaySnapshot {
     serviceName: string;
     serviceCodePrefix: string;
     priority: number;
+    isReserved: boolean;
     etaSec: number;
     positionInService: number;
   }>;
@@ -185,6 +206,14 @@ export type QueueWsMessage =
       serviceId: string;
       waitingCount: number;
       rollingAvgSec: number;
+    }
+  | {
+      type: 'queue:slot_freed';
+      serviceId: string;
+      serviceName: string;
+      availableSlots: number;
+      maxQueueCapacity: number;
+      message: string;
     }
   | {
       type: 'token:called';
@@ -252,7 +281,16 @@ export interface QueueHubCoordinator {
     targetServiceId: string,
     actorId: string
   ): Promise<
-    | { ok: true; token: TokenStatusDetail; fromServiceId: string; fromServiceName: string; toServiceName: string }
+    | {
+        ok: true;
+        token: TokenStatusDetail;
+        fromServiceId: string;
+        fromServiceName: string;
+        toServiceName: string;
+        sourceSlotFreed?: boolean;
+        sourceAvailableSlots?: number;
+        sourceMaxCapacity?: number;
+      }
     | { ok: false; status: number; error: string }
   >;
   requeueToken(tokenId: string): Promise<

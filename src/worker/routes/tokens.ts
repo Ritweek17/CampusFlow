@@ -1,14 +1,14 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { AppBindings } from '../lib/types';
-import type { AppVariables } from '../middleware/auth';
+import type { AppBindings } from '../lib/types.ts';
+import type { AppVariables } from '../middleware/auth.ts';
 import {
   getTokenStatusById,
   joinQueueToken,
   transitionTokenState,
-} from '../lib/db';
-import { broadcastServiceQueueChange } from '../lib/broadcast';
-import { requireAuth } from '../middleware/auth';
+} from '../lib/db.ts';
+import { broadcastServiceQueueChange } from '../lib/broadcast.ts';
+import { requireAuth } from '../middleware/auth.ts';
 
 const joinSchema = z.object({
   serviceId: z.string().min(1, 'Service is required.'),
@@ -18,6 +18,7 @@ const joinSchema = z.object({
     .min(3, 'Enter a valid Roll Number or Phone Number.')
     .max(40, 'Identifier is too long.'),
   studentName: z.string().trim().max(80).optional(),
+  reserveForClosed: z.boolean().optional().default(false),
 });
 
 const stateSchema = z.object({
@@ -30,7 +31,7 @@ const transferSchema = z.object({
 
 export const tokenRoutes = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
 
-// Public: Student joins queue
+// Public: Student joins queue (or reserves token for a closed desk)
 tokenRoutes.post('/join', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = joinSchema.safeParse(body);
@@ -42,7 +43,8 @@ tokenRoutes.post('/join', async (c) => {
     c.env.DB,
     parsed.data.serviceId,
     parsed.data.studentIdentifier,
-    parsed.data.studentName
+    parsed.data.studentName,
+    parsed.data.reserveForClosed
   );
 
   if (!result.ok) {
@@ -90,8 +92,21 @@ tokenRoutes.post('/:id/cancel', async (c) => {
     message: 'Your token has been cancelled.',
   });
   await broadcastServiceQueueChange(c.env.DB, c.env.QUEUE_HUB_CLIENT, result.token.serviceId);
+  if (result.slotFreed) {
+    await c.env.QUEUE_HUB_CLIENT.broadcast(
+      ['display:campus', `service:${result.token.serviceId}`],
+      {
+        type: 'queue:slot_freed',
+        serviceId: result.token.serviceId,
+        serviceName: result.serviceName,
+        availableSlots: result.availableSlots,
+        maxQueueCapacity: result.maxQueueCapacity,
+        message: `Slot free at ${result.serviceName}! Queue has automatically reopened.`,
+      }
+    );
+  }
 
-  return c.json({ token: result.token });
+  return c.json({ token: result.token, slotFreed: result.slotFreed });
 });
 
 // Public: Student grace-period +3 re-queue (serialized via QueueHub)
@@ -149,8 +164,25 @@ tokenRoutes.patch('/:id/state', requireAuth(['STAFF', 'ADMIN']), async (c) => {
     message: statusMsg,
   });
   await broadcastServiceQueueChange(c.env.DB, c.env.QUEUE_HUB_CLIENT, result.token.serviceId);
+  if (result.slotFreed) {
+    await c.env.QUEUE_HUB_CLIENT.broadcast(
+      ['display:campus', `service:${result.token.serviceId}`],
+      {
+        type: 'queue:slot_freed',
+        serviceId: result.token.serviceId,
+        serviceName: result.serviceName,
+        availableSlots: result.availableSlots,
+        maxQueueCapacity: result.maxQueueCapacity,
+        message: `Slot free at ${result.serviceName}! Queue has automatically reopened.`,
+      }
+    );
+  }
 
-  return c.json({ token: result.token, rollingAvgSec: result.serviceRollingAvgSec });
+  return c.json({
+    token: result.token,
+    rollingAvgSec: result.serviceRollingAvgSec,
+    slotFreed: result.slotFreed,
+  });
 });
 
 // Staff/Admin: Multi-counter transfer (serialized via QueueHub)
@@ -185,6 +217,20 @@ tokenRoutes.post('/:id/transfer', requireAuth(['STAFF', 'ADMIN']), async (c) => 
 
   await broadcastServiceQueueChange(c.env.DB, c.env.QUEUE_HUB_CLIENT, result.fromServiceId);
   await broadcastServiceQueueChange(c.env.DB, c.env.QUEUE_HUB_CLIENT, result.token.serviceId);
+
+  if (result.sourceSlotFreed) {
+    await c.env.QUEUE_HUB_CLIENT.broadcast(
+      ['display:campus', `service:${result.fromServiceId}`],
+      {
+        type: 'queue:slot_freed',
+        serviceId: result.fromServiceId,
+        serviceName: result.fromServiceName,
+        availableSlots: result.sourceAvailableSlots ?? 1,
+        maxQueueCapacity: result.sourceMaxCapacity ?? 999,
+        message: `Slot free at ${result.fromServiceName}! Queue has automatically reopened.`,
+      }
+    );
+  }
 
   return c.json({
     token: result.token,

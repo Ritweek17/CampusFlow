@@ -3,12 +3,12 @@ import type {
   DurableObjectState,
   WebSocket as CFWebSocket,
 } from '@cloudflare/workers-types';
-import type { D1LikeDatabase, QueueWsMessage } from '../lib/types';
+import type { D1LikeDatabase, QueueWsMessage } from '../lib/types.ts';
 import {
   executeCallNext,
   executeRequeueToken,
   executeTransferToken,
-} from '../lib/db';
+} from '../lib/db.ts';
 
 export interface QueueHubEnv {
   DB: D1Database;

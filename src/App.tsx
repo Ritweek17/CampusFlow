@@ -1,26 +1,46 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from './client/components/Toast';
-import { Home } from './client/pages/Home';
-import { JoinQueue } from './client/pages/JoinQueue';
-import { ScanHub } from './client/pages/ScanHub';
-import { StaffDesk } from './client/pages/StaffDesk';
-import { DisplayBoard } from './client/pages/DisplayBoard';
-import { AdminDashboard } from './client/pages/AdminDashboard';
+
+const Home = lazy(() => import('./client/pages/Home').then((m) => ({ default: m.Home })));
+const JoinQueue = lazy(() =>
+  import('./client/pages/JoinQueue').then((m) => ({ default: m.JoinQueue }))
+);
+const ScanHub = lazy(() => import('./client/pages/ScanHub').then((m) => ({ default: m.ScanHub })));
+const StaffDesk = lazy(() =>
+  import('./client/pages/StaffDesk').then((m) => ({ default: m.StaffDesk }))
+);
+const DisplayBoard = lazy(() =>
+  import('./client/pages/DisplayBoard').then((m) => ({ default: m.DisplayBoard }))
+);
+const AdminDashboard = lazy(() =>
+  import('./client/pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#CBD5E1] border-t-[#2563EB]" />
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <ToastProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/scan" element={<ScanHub />} />
-          <Route path="/join/:serviceId" element={<JoinQueue />} />
-          <Route path="/join" element={<Navigate to="/scan" replace />} />
-          <Route path="/staff" element={<StaffDesk />} />
-          <Route path="/display" element={<DisplayBoard />} />
-          <Route path="/admin" element={<AdminDashboard />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/scan" element={<ScanHub />} />
+            <Route path="/join/:serviceId" element={<JoinQueue />} />
+            <Route path="/join" element={<Navigate to="/scan" replace />} />
+            <Route path="/staff" element={<StaffDesk />} />
+            <Route path="/display" element={<DisplayBoard />} />
+            <Route path="/admin" element={<AdminDashboard />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </ToastProvider>
   );

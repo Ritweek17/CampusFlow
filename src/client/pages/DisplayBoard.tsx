@@ -1,15 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import { QRCodeCanvas } from 'qrcode.react';
 import {
+  AlertCircle,
   ArrowLeft,
+  ArrowRight,
+  BookmarkCheck,
+  Check,
   Clock,
   Copy,
+  Download,
   ExternalLink,
+  Globe,
   Maximize2,
   Minus,
   Plus,
   SlidersHorizontal,
+  Ticket,
   Users,
   Volume2,
   VolumeX,
@@ -18,8 +25,16 @@ import {
 import type { AuthUser, CounterStatus, DisplaySnapshot } from '../../worker/lib/types';
 import { api } from '../lib/api';
 import { useQueueSocket } from '../lib/socket';
-import { formatEta, formatIstClock } from '../lib/format';
+import { formatEstimatedTurnTime, formatEta, formatIstClock } from '../lib/format';
 import { playCallChime, unlockAudio } from '../lib/sound';
+import {
+  buildQrUrl,
+  deriveSharedPublicOrigin,
+  getSavedQrBaseUrl,
+  isPrivatePreviewHost,
+  normalizeBaseUrl,
+  setSavedQrBaseUrl,
+} from '../lib/qrUrl';
 import { useToast } from '../components/Toast';
 
 export function DisplayBoard() {
@@ -35,6 +50,23 @@ export function DisplayBoard() {
     serviceName: string;
   } | null>(null);
   const [qrZoomOpen, setQrZoomOpen] = useState(false);
+  const [qrTargetPath, setQrTargetPath] = useState<string>('/scan');
+  const [customQrBaseUrl, setCustomQrBaseUrl] = useState<string>(() => getSavedQrBaseUrl());
+  const [qrBaseDraft, setQrBaseDraft] = useState<string>(() => getSavedQrBaseUrl());
+  const [qrUrlEditorOpen, setQrUrlEditorOpen] = useState(false);
+  const [verifyingQrUrl, setVerifyingQrUrl] = useState(false);
+
+  // Instant Quick-Book modal right from Display Mode (mirrors /scan counter booking)
+  const [bookModalOpen, setBookModalOpen] = useState(false);
+  const [bookServiceId, setBookServiceId] = useState('');
+  const [bookIdentifier, setBookIdentifier] = useState('');
+  const [bookName, setBookName] = useState('');
+  const [bookSubmitting, setBookSubmitting] = useState(false);
+  const [bookError, setBookError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const compactQrWrapRef = useRef<HTMLDivElement | null>(null);
+  const modalQrWrapRef = useRef<HTMLDivElement | null>(null);
 
   // Operator controls (OPEN / PAUSED / CLOSED + Increase/Decrease Counters)
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -68,7 +100,10 @@ export function DisplayBoard() {
       .getMe()
       .then(({ user: u }) => setUser(u))
       .catch(() => setUser(null));
-    const timer = window.setInterval(() => setClock(formatIstClock()), 1000);
+    const timer = window.setInterval(() => {
+      setClock(formatIstClock());
+      setNowMs(Date.now());
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [fetchSnapshot]);
 
@@ -94,7 +129,14 @@ export function DisplayBoard() {
           return prev;
         });
         fetchSnapshot();
-      } else if (msg.type === 'display:refresh' || msg.type === 'queue:updated') {
+      } else if (msg.type === 'queue:slot_freed') {
+        pushToast('Slot Free — Queue Reopened', msg.message, 'success');
+        fetchSnapshot();
+      } else if (
+        msg.type === 'display:refresh' ||
+        msg.type === 'queue:updated' ||
+        msg.type === 'token:updated'
+      ) {
         fetchSnapshot();
       }
     },
@@ -206,7 +248,9 @@ export function DisplayBoard() {
     }
   };
 
-  const scanUrl = `${window.location.origin}/scan`;
+  const scanUrl = buildQrUrl(qrTargetPath, customQrBaseUrl);
+  const derivedSharedOrigin = deriveSharedPublicOrigin();
+  const usingPrivatePreviewUrl = !customQrBaseUrl && isPrivatePreviewHost();
   const isAdmin = user?.role === 'ADMIN';
 
   const handleCopyScanUrl = () => {
@@ -214,6 +258,104 @@ export function DisplayBoard() {
       ?.writeText(scanUrl)
       .then(() => pushToast('Link Copied', 'Mobile check-in URL copied to clipboard.', 'success'))
       .catch(() => undefined);
+  };
+
+  const handleSaveQrBaseUrl = async (nextRaw: string) => {
+    const normalized = normalizeBaseUrl(nextRaw);
+    if (!normalized) {
+      setSavedQrBaseUrl('');
+      setCustomQrBaseUrl('');
+      setQrBaseDraft('');
+      setQrUrlEditorOpen(false);
+      pushToast('QR URL Reset', `QR codes now use ${window.location.origin}`, 'success');
+      return;
+    }
+
+    // Verify URL is reachable before pointing the Display QR to it (prevents dead 404 shared links)
+    setVerifyingQrUrl(true);
+    try {
+      const checkRes = await fetch(`${normalized}/api/health`, {
+        method: 'GET',
+        cache: 'no-store',
+      }).catch(() => null);
+      if (checkRes && checkRes.status === 404) {
+        pushToast(
+          'URL Not Published Yet (404)',
+          'Publish/Share the app first so that public link goes live, or keep the current URL.',
+          'warning'
+        );
+        return;
+      }
+      const saved = setSavedQrBaseUrl(normalized);
+      setCustomQrBaseUrl(saved);
+      setQrBaseDraft(saved);
+      setQrUrlEditorOpen(false);
+      pushToast('Public QR URL Saved', `QR codes now point to ${saved}`, 'success');
+    } finally {
+      setVerifyingQrUrl(false);
+    }
+  };
+
+  const handleOpenBookModal = (preselectedServiceId?: string) => {
+    const firstNonFull =
+      snapshot?.services.find((s) => s.id === preselectedServiceId) ??
+      snapshot?.services.find((s) => s.deskState === 'OPEN') ??
+      snapshot?.services.find((s) => s.deskState !== 'FULL') ??
+      snapshot?.services[0];
+    setBookServiceId(firstNonFull?.id ?? '');
+    setBookError(null);
+    setBookModalOpen(true);
+  };
+
+  const handleQuickBookSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetSvc = snapshot?.services.find((s) => s.id === bookServiceId);
+    if (!targetSvc) return;
+    if (targetSvc.deskState === 'FULL') {
+      setBookError(`${targetSvc.name} is temporarily closed (queue full).`);
+      return;
+    }
+
+    setBookSubmitting(true);
+    setBookError(null);
+    try {
+      const isClosedReserve = targetSvc.deskState === 'CLOSED';
+      const { token, alreadyActive } = await api.joinQueue({
+        serviceId: targetSvc.id,
+        studentIdentifier: bookIdentifier.trim(),
+        studentName: bookName.trim() || undefined,
+        reserveForClosed: isClosedReserve,
+      });
+      await fetchSnapshot();
+      setBookModalOpen(false);
+      setBookIdentifier('');
+      setBookName('');
+      pushToast(
+        alreadyActive
+          ? `Existing Token ${token.tokenCode}`
+          : isClosedReserve
+          ? `Reserved ${token.tokenCode}`
+          : `Added ${token.tokenCode} to Queue`,
+        `${token.serviceName} updated live across Display Board & Staff Desk.`,
+        alreadyActive ? 'warning' : 'success'
+      );
+    } catch (err) {
+      setBookError(err instanceof Error ? err.message : 'Unable to book queue.');
+    } finally {
+      setBookSubmitting(false);
+    }
+  };
+
+  const handleDownloadQrPng = () => {
+    const container = modalQrWrapRef.current ?? compactQrWrapRef.current;
+    const canvas = container?.querySelector('canvas');
+    if (!canvas) return;
+    const dataUrl = canvas.toDataURL('image/png');
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = 'campusflow-queue-qr.png';
+    link.click();
+    pushToast('QR Downloaded', 'High-contrast PNG saved for printing or sharing.', 'success');
   };
 
   return (
@@ -364,6 +506,11 @@ export function DisplayBoard() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
+                      {item.isQueueFull && (
+                        <span className="rounded-md border border-[#F43F5E]/50 bg-[#E11D48] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
+                          TEMP CLOSED · FULL
+                        </span>
+                      )}
                       <span
                         className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
                           item.counterStatus === 'OPEN'
@@ -390,6 +537,13 @@ export function DisplayBoard() {
                     </div>
                   </div>
 
+                  {item.isQueueFull && (
+                    <div className="mt-3 rounded-lg border border-[#F43F5E]/40 bg-[#F43F5E]/10 px-3 py-1.5 text-[11px] text-[#FDA4AF]">
+                      Queue capacity reached ({item.activeCount}/{item.maxQueueCapacity}) — reopens
+                      automatically when a slot frees.
+                    </div>
+                  )}
+
                   <div className="mt-5 flex items-end justify-between gap-3">
                     {item.token ? (
                       <div>
@@ -407,7 +561,7 @@ export function DisplayBoard() {
                     ) : item.counterStatus === 'CLOSED' ? (
                       <div>
                         <p className="font-mono text-sm font-semibold text-[#FB7185]">
-                          Desk Closed
+                          Desk Closed · Reserve Open
                         </p>
                         <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-[#94A3B8]">
                           <Clock className="h-3.5 w-3.5 text-[#94A3B8]" />
@@ -433,10 +587,10 @@ export function DisplayBoard() {
                     <div className="text-right">
                       <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tabular-nums text-[#E2E8F0]">
                         <Users className="h-3.5 w-3.5 text-[#60A5FA]" />
-                        {item.waitingCount} waiting
+                        {item.activeCount} active · {item.waitingCount} wait
                       </span>
-                      <p className="mt-0.5 font-mono text-[10px] text-[#94A3B8]">
-                        {item.openingHours}
+                      <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#94A3B8]">
+                        {item.activeCount}/{item.maxQueueCapacity} slots · {item.openingHours}
                       </p>
                     </div>
                   </div>
@@ -505,7 +659,7 @@ export function DisplayBoard() {
                       className="flex items-center justify-between gap-3 py-2.5"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono text-lg font-bold tabular-nums text-[#0F172A]">
                             {item.tokenCode}
                           </span>
@@ -514,12 +668,22 @@ export function DisplayBoard() {
                               PRIORITY
                             </span>
                           )}
+                          {item.isReserved && (
+                            <span className="rounded border border-[#C7D2FE] bg-[#EEF2FF] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#4338CA]">
+                              RESERVED
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-[#475569] truncate">{item.serviceName}</p>
                       </div>
-                      <span className="font-mono text-xs font-semibold tabular-nums text-[#2563EB] shrink-0">
-                        {formatEta(item.etaSec)}
-                      </span>
+                      <div className="shrink-0 text-right">
+                        <p className="font-mono text-xs font-bold tabular-nums text-[#0F172A]">
+                          {formatEstimatedTurnTime(item.etaSec, nowMs)}
+                        </p>
+                        <p className="font-mono text-[10px] font-semibold tabular-nums text-[#2563EB]">
+                          {formatEta(item.etaSec)}
+                        </p>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -527,63 +691,160 @@ export function DisplayBoard() {
             </div>
           </div>
 
-          {/* LARGE High-Contrast Scannable QR Card (188px + level L + quiet margin) */}
+          {/* LARGE High-Contrast Scannable QR Card (Stacked pixel-sharp Canvas + 4-module quiet zone) */}
           <div className="mt-4 rounded-2xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 shrink-0">
-            <div className="flex flex-col items-center text-center sm:flex-row sm:text-left sm:items-center gap-4">
+            <div className="flex flex-col items-center text-center">
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#2563EB]">
+                  Phone QR Check-In
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQrBaseDraft(customQrBaseUrl || derivedSharedOrigin || window.location.origin);
+                    setQrUrlEditorOpen((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#475569] hover:border-[#2563EB] hover:text-[#2563EB] transition-colors"
+                >
+                  <Globe className="h-3 w-3" />
+                  {customQrBaseUrl ? 'Custom URL' : 'QR Link'}
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setQrZoomOpen(true)}
-                title="Click to enlarge QR code for easier scanning"
-                className="group relative rounded-xl border-2 border-[#0F172A] bg-white p-1.5 shrink-0 hover:border-[#2563EB] transition-colors"
+                title="Click to enlarge QR code full-screen for easier camera scanning"
+                className="group relative mt-3 rounded-2xl border-2 border-[#0F172A] bg-white p-2.5 shadow-xs hover:border-[#2563EB] transition-colors"
               >
-                <QRCodeSVG
-                  value={scanUrl}
-                  size={172}
-                  level="L"
-                  includeMargin={true}
-                  fgColor="#000000"
-                  bgColor="#FFFFFF"
-                />
-                <span className="absolute bottom-2 right-2 rounded-md bg-[#0F172A]/85 p-1 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                <div ref={compactQrWrapRef} className="leading-none">
+                  <QRCodeCanvas
+                    value={scanUrl}
+                    size={196}
+                    level="M"
+                    marginSize={4}
+                    boostLevel={false}
+                    fgColor="#000000"
+                    bgColor="#FFFFFF"
+                    className="block [image-rendering:pixelated]"
+                  />
+                </div>
+                <span className="absolute bottom-2.5 right-2.5 rounded-md bg-[#0F172A]/85 p-1 text-white opacity-0 group-hover:opacity-100 transition-opacity">
                   <Maximize2 className="h-3.5 w-3.5" />
                 </span>
               </button>
 
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#2563EB]">
-                  Phone QR Check-In
-                </p>
-                <p className="mt-0.5 text-base font-bold text-[#0F172A]">
-                  Scan to Join Queue
-                </p>
-                <p className="mt-1 text-xs leading-snug text-[#475569]">
-                  Point your phone camera at the QR code to pick any live desk and get a token.
-                </p>
-                <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setQrZoomOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
-                  >
-                    <Maximize2 className="h-3 w-3" />
-                    Enlarge QR
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCopyScanUrl}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9] transition-colors whitespace-nowrap"
-                  >
-                    <Copy className="h-3 w-3" />
-                    Copy Link
-                  </button>
-                  <Link
-                    to="/scan"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563EB] hover:underline whitespace-nowrap"
-                  >
-                    Open
-                    <ExternalLink className="h-3 w-3" />
-                  </Link>
+              <p className="mt-2.5 text-sm font-bold text-[#0F172A]">
+                Scan to Pick Any Live Queue
+              </p>
+
+              {usingPrivatePreviewUrl && (
+                <div className="mt-2 w-full rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-2 text-left text-[11px] leading-snug text-[#92400E]">
+                  <div className="flex items-start gap-1.5">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97706]" />
+                    <span>
+                      Private preview link active — external phones need your published/shared URL.{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQrBaseDraft(derivedSharedOrigin || '');
+                          setQrUrlEditorOpen(true);
+                        }}
+                        className="font-bold underline hover:text-[#78350F]"
+                      >
+                        Set public URL
+                      </button>
+                    </span>
+                  </div>
                 </div>
+              )}
+
+              {qrUrlEditorOpen && (
+                <div className="mt-2.5 w-full rounded-xl border border-[#CBD5E1] bg-white p-2.5 text-left">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569]">
+                    Public Base URL for QR Codes
+                  </label>
+                  <input
+                    type="url"
+                    value={qrBaseDraft}
+                    onChange={(e) => setQrBaseDraft(e.target.value)}
+                    placeholder="https://your-public-app-url"
+                    className="mt-1 block h-8 w-full rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2 font-mono text-[11px] text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                  />
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
+                    {derivedSharedOrigin && (
+                      <button
+                        type="button"
+                        onClick={() => handleSaveQrBaseUrl(derivedSharedOrigin)}
+                        className="rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-1 text-[10px] font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE]"
+                      >
+                        Use Shared URL
+                      </button>
+                    )}
+                    <div className="ml-auto flex items-center gap-1.5">
+                      {customQrBaseUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleSaveQrBaseUrl('')}
+                          className="rounded-md px-2 py-1 text-[10px] font-semibold text-[#64748B] hover:text-[#0F172A]"
+                        >
+                          Reset
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={verifyingQrUrl}
+                        onClick={() => handleSaveQrBaseUrl(qrBaseDraft)}
+                        className="inline-flex items-center gap-1 rounded-md bg-[#2563EB] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+                      >
+                        <Check className="h-3 w-3" />
+                        {verifyingQrUrl ? 'Checking...' : 'Save'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleOpenBookModal()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#059669] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#047857] transition-colors whitespace-nowrap"
+                >
+                  <Ticket className="h-3 w-3" />
+                  Book Queue
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrZoomOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
+                >
+                  <Maximize2 className="h-3 w-3" />
+                  Enlarge QR
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadQrPng}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9] transition-colors whitespace-nowrap"
+                >
+                  <Download className="h-3 w-3" />
+                  PNG
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyScanUrl}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9] transition-colors whitespace-nowrap"
+                >
+                  <Copy className="h-3 w-3" />
+                  Copy
+                </button>
+                <Link
+                  to={qrTargetPath}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1.5 text-[11px] font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] transition-colors whitespace-nowrap"
+                >
+                  Open
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
               </div>
             </div>
           </div>
@@ -596,11 +857,11 @@ export function DisplayBoard() {
           role="dialog"
           aria-modal="true"
           onClick={() => setQrZoomOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1120]/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1120]/85 p-4 backdrop-blur-sm overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-7 text-center text-[#0F172A] shadow-2xl"
+            className="w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-[#0F172A] shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#2563EB]">
@@ -616,38 +877,292 @@ export function DisplayBoard() {
               </button>
             </div>
 
+            {/* Target Queue Picker (All Desks vs Direct Single Desk) */}
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setQrTargetPath('/scan')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  qrTargetPath === '/scan'
+                    ? 'bg-[#0F172A] text-white'
+                    : 'border border-[#CBD5E1] bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                All Desks Hub
+              </button>
+              {(snapshot?.services ?? []).map((svc) => {
+                const path = `/join/${svc.id}`;
+                const active = qrTargetPath === path;
+                return (
+                  <button
+                    key={svc.id}
+                    type="button"
+                    onClick={() => setQrTargetPath(path)}
+                    className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#2563EB] text-white'
+                        : 'border border-[#CBD5E1] bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    {svc.codePrefix}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="my-5 flex justify-center">
-              <div className="rounded-2xl border-2 border-[#0F172A] bg-white p-3">
-                <QRCodeSVG
+              <div
+                ref={modalQrWrapRef}
+                className="rounded-2xl border-2 border-[#0F172A] bg-white p-3 leading-none"
+              >
+                <QRCodeCanvas
                   value={scanUrl}
                   size={300}
-                  level="L"
-                  includeMargin={true}
+                  level="M"
+                  marginSize={4}
+                  boostLevel={false}
                   fgColor="#000000"
                   bgColor="#FFFFFF"
+                  className="block [image-rendering:pixelated]"
                 />
               </div>
             </div>
 
-            <p className="text-base font-bold text-[#0F172A]">Join Any Live Campus Queue</p>
+            <p className="text-base font-bold text-[#0F172A]">
+              {qrTargetPath === '/scan'
+                ? 'Join Any Live Campus Queue'
+                : `Direct Join: ${
+                    snapshot?.services.find((s) => `/join/${s.id}` === qrTargetPath)?.name ??
+                    'Campus Desk'
+                  }`}
+            </p>
             <p className="mt-1 break-all font-mono text-[11px] text-[#475569]">{scanUrl}</p>
-            <div className="mt-4 flex items-center justify-center gap-2">
+
+            {usingPrivatePreviewUrl && (
+              <div className="mt-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-left text-xs text-[#92400E]">
+                <p className="font-semibold">Using a private preview URL</p>
+                <p className="mt-0.5 leading-relaxed">
+                  Phones not signed into your preview session cannot open private preview links.
+                  Publish/share the app or enter your public URL below so any student can scan
+                  freely.
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    type="url"
+                    value={qrBaseDraft}
+                    onChange={(e) => setQrBaseDraft(e.target.value)}
+                    placeholder={derivedSharedOrigin || 'https://your-public-app-url'}
+                    className="h-8 flex-1 rounded-md border border-[#FCD34D] bg-white px-2.5 font-mono text-[11px] text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSaveQrBaseUrl(qrBaseDraft || derivedSharedOrigin || '')
+                    }
+                    className="rounded-md bg-[#0F172A] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#1E293B] whitespace-nowrap"
+                  >
+                    Apply URL
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const matchedSvc = snapshot?.services.find(
+                    (s) => `/join/${s.id}` === qrTargetPath
+                  );
+                  setQrZoomOpen(false);
+                  handleOpenBookModal(matchedSvc?.id);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#059669] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#047857]"
+              >
+                <Ticket className="h-3.5 w-3.5" />
+                Book Queue Now
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadQrPng}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download PNG
+              </button>
               <button
                 type="button"
                 onClick={handleCopyScanUrl}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
               >
                 <Copy className="h-3.5 w-3.5" />
-                Copy Scan URL
+                Copy Link
               </button>
               <Link
-                to="/scan"
+                to={qrTargetPath}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
               >
                 Open Check-In Page
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Instant Counter Queue Booking Modal right from Display Board */}
+      {bookModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !bookSubmitting && setBookModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1120]/80 p-4 backdrop-blur-sm overflow-y-auto"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6 text-[#0F172A] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] pb-3.5">
+              <div>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#2563EB]">
+                  Walk-In Queue Booking
+                </p>
+                <h2 className="mt-0.5 text-lg font-bold text-[#0F172A]">
+                  Add to Any Counter Queue
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={bookSubmitting}
+                onClick={() => setBookModalOpen(false)}
+                aria-label="Close booking modal"
+                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickBookSubmit} className="mt-4 space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A]">
+                  Select Counter / Desk
+                </label>
+                <div className="mt-1.5 space-y-2 max-h-48 overflow-y-auto pr-0.5">
+                  {(snapshot?.services ?? []).map((svc) => {
+                    const matchedCounter = snapshot?.nowServing.find((c) => c.serviceId === svc.id);
+                    const selected = bookServiceId === svc.id;
+                    const isFull = svc.deskState === 'FULL';
+                    const isClosed = svc.deskState === 'CLOSED';
+                    return (
+                      <button
+                        key={svc.id}
+                        type="button"
+                        disabled={isFull}
+                        onClick={() => {
+                          setBookServiceId(svc.id);
+                          setBookError(null);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-50 ${
+                          selected
+                            ? 'border-[#2563EB] bg-[#EFF6FF]'
+                            : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#93C5FD]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            {matchedCounter && (
+                              <span className="rounded bg-[#0F172A] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                                {matchedCounter.counterName}
+                              </span>
+                            )}
+                            <span className="font-mono text-[11px] font-bold text-[#2563EB]">
+                              {svc.codePrefix}
+                            </span>
+                            <span className="text-[10px] font-semibold uppercase text-[#64748B]">
+                              {svc.deskState}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs font-bold text-[#0F172A]">
+                            {svc.name}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right font-mono text-[11px] tabular-nums">
+                          <p className="font-bold text-[#0F172A]">{svc.activeCount} active</p>
+                          <p className="text-[10px] text-[#64748B]">
+                            {isFull ? 'Full' : isClosed ? 'Reserve' : formatEta(svc.estimatedWaitSec)}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A]">
+                  Roll Number or Phone Number <span className="text-[#E11D48]">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={40}
+                  autoComplete="off"
+                  placeholder="e.g., CS24B042 or 9876543210"
+                  value={bookIdentifier}
+                  onChange={(e) => setBookIdentifier(e.target.value)}
+                  className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 font-mono text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A]">
+                  Student Name <span className="font-normal text-[#64748B]">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  placeholder="e.g., Rohan Sharma"
+                  value={bookName}
+                  onChange={(e) => setBookName(e.target.value)}
+                  className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              {bookError && (
+                <p className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-2 text-xs font-medium text-[#BE123C]">
+                  {bookError}
+                </p>
+              )}
+
+              {(() => {
+                const chosen = snapshot?.services.find((s) => s.id === bookServiceId);
+                const isClosed = chosen?.deskState === 'CLOSED';
+                return (
+                  <button
+                    type="submit"
+                    disabled={bookSubmitting || !chosen || chosen.deskState === 'FULL'}
+                    className={`flex h-11 w-full items-center justify-center gap-2 rounded-lg text-xs font-semibold text-white transition-colors disabled:opacity-50 ${
+                      isClosed
+                        ? 'bg-[#4F46E5] hover:bg-[#4338CA]'
+                        : 'bg-[#2563EB] hover:bg-[#1D4ED8]'
+                    }`}
+                  >
+                    {isClosed ? (
+                      <>
+                        <BookmarkCheck className="h-4 w-4" />
+                        {bookSubmitting ? 'Reserving...' : `Reserve ${chosen?.codePrefix ?? ''} Token`}
+                      </>
+                    ) : (
+                      <>
+                        {bookSubmitting ? 'Adding to Queue...' : `Add to ${chosen?.codePrefix ?? ''} Queue Now`}
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </button>
+                );
+              })()}
+            </form>
           </div>
         </div>
       )}

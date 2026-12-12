@@ -1,10 +1,10 @@
-import type { D1LikeDatabase, QueueHubCoordinator } from './types';
+import type { D1LikeDatabase, QueueHubCoordinator } from './types.ts';
 import {
   countOpenCountersForService,
   getServiceById,
   getWaitingTokensForService,
-} from './db';
-import { computeEtaSec } from './eta';
+} from './db.ts';
+import { computeEtaSec } from './eta.ts';
 
 /**
  * Broadcasts queue updates for a service, refreshes the public display,

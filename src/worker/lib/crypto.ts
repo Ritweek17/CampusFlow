@@ -1,4 +1,4 @@
-import type { AuthUser, UserRole } from './types';
+import type { AuthUser, UserRole } from './types.ts';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

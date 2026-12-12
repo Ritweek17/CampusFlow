@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import type { D1LikeDatabase, D1LikePreparedStatement } from '../worker/lib/types';
+import type { D1LikeDatabase, D1LikePreparedStatement } from '../worker/lib/types.ts';
 
 function toSqlParams(values: unknown[]): SQLInputValue[] {
   return values.map((v) => {

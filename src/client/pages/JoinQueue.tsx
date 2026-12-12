@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Bell,
+  BookmarkCheck,
   CalendarClock,
   CheckCircle2,
   Clock,
@@ -67,6 +69,7 @@ export function JoinQueue() {
   const [hydrating, setHydrating] = useState(true);
   const [proximityBanner, setProximityBanner] = useState<string | null>(null);
   const [transferBanner, setTransferBanner] = useState<string | null>(null);
+  const [slotFreedBanner, setSlotFreedBanner] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [soundEnabled, setSoundEnabled] = useState(true);
 
@@ -190,7 +193,12 @@ export function JoinQueue() {
     rooms,
     enabled: rooms.length > 0,
     onMessage: (msg) => {
-      if (msg.type === 'queue:updated') {
+      if (msg.type === 'queue:slot_freed') {
+        setSlotFreedBanner(msg.message);
+        pushToast('Slot Free — Queue Reopened', msg.message, 'success');
+        fetchServices();
+        if (token?.id) refreshToken(token.id);
+      } else if (msg.type === 'queue:updated' || msg.type === 'display:refresh') {
         fetchServices();
         if (token?.id) refreshToken(token.id);
       } else if (msg.type === 'token:called' && token?.id === msg.tokenId) {
@@ -213,15 +221,18 @@ export function JoinQueue() {
     e.preventDefault();
     unlockAudio();
     const targetSvcId = serviceId || currentService?.id;
-    if (!targetSvcId || currentService?.deskState === 'CLOSED') return;
+    if (!targetSvcId || currentService?.deskState === 'FULL') return;
 
+    const isClosedReserve = currentService?.deskState === 'CLOSED';
     setFormError(null);
+    setSlotFreedBanner(null);
     setSubmitting(true);
     try {
       const { token: created, alreadyActive } = await api.joinQueue({
         serviceId: targetSvcId,
         studentIdentifier: studentIdentifier.trim(),
         studentName: studentName.trim() || undefined,
+        reserveForClosed: isClosedReserve,
       });
 
       window.localStorage.setItem(ACTIVE_TOKEN_STORAGE_KEY, created.id);
@@ -234,6 +245,12 @@ export function JoinQueue() {
           'Existing Active Token Restored',
           `You already have token ${created.tokenCode} in this queue.`,
           'warning'
+        );
+      } else if (isClosedReserve) {
+        pushToast(
+          `Reserved Token ${created.tokenCode}`,
+          `Booked for ${created.serviceName} (${created.deskNextOpenLabel}).`,
+          'success'
         );
       } else {
         pushToast(
@@ -391,13 +408,18 @@ export function JoinQueue() {
                   {token.studentName ? ` · ${token.studentName}` : ''}
                 </p>
               </div>
-              <StatusPill status={token.status} />
+              <div className="flex items-center gap-2">
+                {token.isReserved && <StatusPill status="RESERVED" />}
+                <StatusPill status={token.status} />
+              </div>
             </div>
 
             {/* Giant Monospace Token Code */}
             <div className="py-7 text-center">
               <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-[#64748B]">
-                Digital Queue Token
+                {token.isReserved && token.deskState === 'CLOSED'
+                  ? 'Reserved Queue Token'
+                  : 'Digital Queue Token'}
               </p>
               <p className="mt-2 font-mono text-6xl font-extrabold tracking-tight tabular-nums text-[#0F172A] sm:text-7xl">
                 {token.tokenCode}
@@ -420,7 +442,21 @@ export function JoinQueue() {
             </div>
 
             {/* Waiting Metrics */}
-            {token.status === 'WAITING' && (
+            {token.status === 'WAITING' && token.deskState === 'CLOSED' ? (
+              <div className="rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] p-4 text-center">
+                <p className="font-mono text-xs font-bold uppercase tracking-wider text-[#4338CA]">
+                  Reserved for Next Opening
+                </p>
+                <p className="mt-1 text-base font-bold text-[#0F172A]">
+                  {token.deskNextOpenLabel}
+                </p>
+                <p className="mt-1 text-xs text-[#3730A3]">
+                  Position #{token.positionAhead + 1} in the opening queue · Regular Hours:{' '}
+                  {token.deskOpeningHours}. Your live turn clock activates automatically once staff
+                  open this desk.
+                </p>
+              </div>
+            ) : token.status === 'WAITING' ? (
               <div className="grid grid-cols-2 divide-x divide-[#E2E8F0] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
                 <div className="p-4 text-center">
                   <p className="text-xs font-medium text-[#64748B]">Queue Position</p>
@@ -443,7 +479,7 @@ export function JoinQueue() {
                   </p>
                 </div>
               </div>
-            )}
+            ) : null}
 
             {/* Serving State Card */}
             {token.status === 'SERVING' && (
@@ -665,13 +701,15 @@ export function JoinQueue() {
                 </span>
                 {currentService && <StatusPill status={currentService.deskState} />}
               </div>
-              {currentService && currentService.deskState !== 'CLOSED' && (
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tabular-nums text-[#475569]">
-                  <Clock className="h-3.5 w-3.5 text-[#2563EB]" />
-                  {formatEta(currentService.estimatedWaitSec)} · Turn{' '}
-                  {formatEstimatedTurnTime(currentService.estimatedWaitSec, nowMs)}
-                </span>
-              )}
+              {currentService &&
+                currentService.deskState !== 'CLOSED' &&
+                currentService.deskState !== 'FULL' && (
+                  <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tabular-nums text-[#475569]">
+                    <Clock className="h-3.5 w-3.5 text-[#2563EB]" />
+                    {formatEta(currentService.estimatedWaitSec)} · Turn{' '}
+                    {formatEstimatedTurnTime(currentService.estimatedWaitSec, nowMs)}
+                  </span>
+                )}
             </div>
 
             <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-[#0F172A]">
@@ -681,6 +719,13 @@ export function JoinQueue() {
               {currentService?.description ??
                 'Enter your Roll Number or phone number to receive a live digital token.'}
             </p>
+
+            {/* Auto-reopened green notice when a full queue frees a slot */}
+            {slotFreedBanner && currentService?.deskState !== 'FULL' && (
+              <div className="mt-4 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs font-semibold text-[#047857]">
+                {slotFreedBanner}
+              </div>
+            )}
 
             {/* Quick Service Switcher */}
             {services.length > 1 && (
@@ -704,15 +749,23 @@ export function JoinQueue() {
                       >
                         <span className="font-mono">{svc.codePrefix}</span>
                         <span>{svc.name}</span>
-                        {svc.deskState === 'CLOSED' && (
+                        {svc.deskState === 'FULL' ? (
                           <span
                             className={`rounded px-1 text-[10px] font-mono ${
                               active ? 'bg-white/20 text-white' : 'bg-[#FFF1F2] text-[#BE123C]'
                             }`}
                           >
-                            CLOSED
+                            FULL
                           </span>
-                        )}
+                        ) : svc.deskState === 'CLOSED' ? (
+                          <span
+                            className={`rounded px-1 text-[10px] font-mono ${
+                              active ? 'bg-white/20 text-white' : 'bg-[#EEF2FF] text-[#4338CA]'
+                            }`}
+                          >
+                            RESERVE
+                          </span>
+                        ) : null}
                       </button>
                     );
                   })}
@@ -720,38 +773,29 @@ export function JoinQueue() {
               </div>
             )}
 
-            {/* CLOSED DESK SCHEDULE GUARD */}
-            {currentService && currentService.deskState === 'CLOSED' ? (
+            {/* FULL QUEUE (999/999) TEMPORARILY CLOSED GUARD */}
+            {currentService && currentService.deskState === 'FULL' ? (
               <div className="mt-6 rounded-2xl border border-[#FECDD3] bg-[#FFF1F2]/70 p-5">
                 <div className="flex items-start gap-3">
-                  <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-[#E11D48]" />
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#E11D48]" />
                   <div>
                     <h2 className="text-base font-bold text-[#9F1239]">
-                      This desk is currently closed
+                      Temporarily Closed — Queue Full ({currentService.activeCount}/
+                      {currentService.maxQueueCapacity})
                     </h2>
                     <p className="mt-1 text-sm text-[#881337]">
-                      New tokens cannot be generated while all counters for{' '}
-                      <strong>{currentService.name}</strong> are closed.
+                      All {currentService.maxQueueCapacity} active queue slots for{' '}
+                      <strong>{currentService.name}</strong> are currently occupied. As soon as a
+                      candidate is served and a slot becomes free, this queue will automatically
+                      reopen right here.
                     </p>
-                    <div className="mt-3 space-y-1 rounded-xl border border-[#FECDD3] bg-white p-3.5 text-xs text-[#0F172A]">
-                      <p>
-                        <span className="font-semibold text-[#64748B]">Next Opening:</span>{' '}
-                        <span className="font-bold text-[#BE123C]">
-                          {currentService.nextOpenLabel}
-                        </span>
-                      </p>
-                      <p>
-                        <span className="font-semibold text-[#64748B]">Operating Hours:</span>{' '}
-                        <span className="font-mono font-medium">{currentService.openingHours}</span>
-                      </p>
-                    </div>
                   </div>
                 </div>
 
                 {openServices.length > 0 && (
                   <div className="mt-4 border-t border-[#FECDD3] pt-4">
                     <p className="text-xs font-semibold text-[#9F1239]">
-                      Need another campus office? Open right now:
+                      Other campus desks open right now:
                     </p>
                     <div className="mt-2.5 flex flex-wrap gap-2">
                       {openServices.map((openSvc) => (
@@ -771,6 +815,24 @@ export function JoinQueue() {
               </div>
             ) : (
               <>
+                {currentService?.deskState === 'CLOSED' && (
+                  <div className="mt-5 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] p-4 text-xs text-[#3730A3]">
+                    <div className="flex items-start gap-2.5">
+                      <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[#4F46E5]" />
+                      <div>
+                        <p className="font-bold text-[#312E81]">
+                          Desk Currently Closed — Reserve Token Available
+                        </p>
+                        <p className="mt-1 leading-relaxed">
+                          Next Opening: <strong>{currentService.nextOpenLabel}</strong> · Operating
+                          Hours: <span className="font-mono">{currentService.openingHours}</span>.
+                          Submit below to reserve your token ahead of opening.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {currentService?.deskState === 'PAUSED' && (
                   <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 text-xs text-[#B45309]">
                     <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
@@ -830,9 +892,22 @@ export function JoinQueue() {
                   <button
                     type="submit"
                     disabled={submitting || !currentService}
-                    className="flex min-h-[50px] w-full items-center justify-center rounded-lg bg-[#2563EB] px-5 py-3 text-sm font-semibold text-white shadow-xs hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors"
+                    className={`flex min-h-[50px] w-full items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold text-white shadow-xs disabled:opacity-60 transition-colors ${
+                      currentService?.deskState === 'CLOSED'
+                        ? 'bg-[#4F46E5] hover:bg-[#4338CA]'
+                        : 'bg-[#2563EB] hover:bg-[#1D4ED8]'
+                    }`}
                   >
-                    {submitting ? 'Generating Token...' : 'Generate Digital Token'}
+                    {currentService?.deskState === 'CLOSED' ? (
+                      <>
+                        <BookmarkCheck className="h-4 w-4" />
+                        {submitting ? 'Reserving Token...' : 'Reserve Token for Next Opening'}
+                      </>
+                    ) : submitting ? (
+                      'Generating Token...'
+                    ) : (
+                      'Generate Digital Token'
+                    )}
                   </button>
                 </form>
               </>
@@ -846,24 +921,33 @@ export function JoinQueue() {
               <div className="mt-4 space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                    <p className="text-xs font-medium text-[#64748B]">Currently Waiting</p>
+                    <p className="text-xs font-medium text-[#64748B]">Active Queue</p>
                     <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#0F172A]">
-                      {currentService.waitingCount}
+                      {currentService.activeCount}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
+                      {currentService.waitingCount} waiting · {currentService.availableSlots}/
+                      {currentService.maxQueueCapacity} free
                     </p>
                   </div>
                   <div className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-3.5">
-                    <p className="text-xs font-medium text-[#1D4ED8]">Estimated Turn</p>
-                    <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#2563EB]">
-                      {currentService.deskState === 'CLOSED'
-                        ? 'Closed'
+                    <p className="text-xs font-medium text-[#1D4ED8]">
+                      {currentService.deskState === 'CLOSED' ? 'Next Opening' : 'Estimated Turn'}
+                    </p>
+                    <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[#2563EB]">
+                      {currentService.deskState === 'FULL'
+                        ? 'Full'
+                        : currentService.deskState === 'CLOSED'
+                        ? currentService.nextOpenLabel
                         : formatEstimatedTurnTime(currentService.estimatedWaitSec, nowMs)}
                     </p>
-                    {currentService.deskState !== 'CLOSED' && (
-                      <p className="mt-0.5 text-[11px] font-medium text-[#1D4ED8]/80">
-                        {formatEta(currentService.estimatedWaitSec)}
-                        {localTzLabel ? ` · ${localTzLabel}` : ''}
-                      </p>
-                    )}
+                    {currentService.deskState !== 'CLOSED' &&
+                      currentService.deskState !== 'FULL' && (
+                        <p className="mt-0.5 text-[11px] font-medium text-[#1D4ED8]/80">
+                          {formatEta(currentService.estimatedWaitSec)}
+                          {localTzLabel ? ` · ${localTzLabel}` : ''}
+                        </p>
+                      )}
                   </div>
                 </div>
 

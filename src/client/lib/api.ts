@@ -6,6 +6,7 @@ import type {
   ServiceWithStats,
   TokenStatusDetail,
 } from '../../worker/lib/types';
+import { notifyCrossTabSync } from './sync';
 
 export interface AdminAnalyticsResponse {
   queueDate: string;
@@ -56,8 +57,10 @@ class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase();
   const res = await fetch(path, {
     credentials: 'include',
+    cache: 'no-store',
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -71,6 +74,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const message =
       typeof data.error === 'string' ? data.error : `Request failed (${res.status})`;
     throw new ApiError(message, res.status);
+  }
+  if (method !== 'GET' && !path.startsWith('/api/auth/')) {
+    notifyCrossTabSync(`${method} ${path}`);
   }
   return data as T;
 }
@@ -93,7 +99,12 @@ export const api = {
 
   // Public services & student tokens
   getServices: () => request<{ services: ServiceWithStats[] }>('/api/services'),
-  joinQueue: (payload: { serviceId: string; studentIdentifier: string; studentName?: string }) =>
+  joinQueue: (payload: {
+    serviceId: string;
+    studentIdentifier: string;
+    studentName?: string;
+    reserveForClosed?: boolean;
+  }) =>
     request<{ token: TokenStatusDetail; alreadyActive: boolean }>('/api/tokens/join', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -129,7 +140,7 @@ export const api = {
       { method: 'POST' }
     ),
   updateTokenState: (tokenId: string, status: 'SERVING' | 'SERVED' | 'SKIPPED') =>
-    request<{ token: TokenStatusDetail; rollingAvgSec: number }>(
+    request<{ token: TokenStatusDetail; rollingAvgSec: number; slotFreed?: boolean }>(
       `/api/tokens/${encodeURIComponent(tokenId)}/state`,
       {
         method: 'PATCH',
@@ -157,6 +168,7 @@ export const api = {
     defaultServiceSec: number;
     openingHours?: string;
     nextOpenLabel?: string;
+    maxQueueCapacity?: number;
   }) =>
     request<{ service: ServiceWithStats; services: ServiceWithStats[] }>('/api/admin/services', {
       method: 'POST',
@@ -170,6 +182,7 @@ export const api = {
       defaultServiceSec?: number;
       openingHours?: string;
       nextOpenLabel?: string;
+      maxQueueCapacity?: number;
       isActive?: boolean;
       deskState?: CounterStatus;
     }

@@ -5,12 +5,12 @@ import type {
   D1LikeDatabase,
   QueueHubCoordinator,
   QueueWsMessage,
-} from '../worker/lib/types';
+} from '../worker/lib/types.ts';
 import {
   executeCallNext,
   executeRequeueToken,
   executeTransferToken,
-} from '../worker/lib/db';
+} from '../worker/lib/db.ts';
 
 /**
  * Local Node.js equivalent of the Cloudflare `QueueHub` Durable Object.

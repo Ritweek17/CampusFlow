@@ -1,15 +1,15 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { AppBindings, CounterRow } from '../lib/types';
-import type { AppVariables } from '../middleware/auth';
+import type { AppBindings, CounterRow } from '../lib/types.ts';
+import type { AppVariables } from '../middleware/auth.ts';
 import {
   buildTokenStatusDetail,
   getSkippedTokensForService,
   getWaitingTokensForService,
   listCountersWithDetails,
-} from '../lib/db';
-import { broadcastServiceQueueChange } from '../lib/broadcast';
-import { requireAuth } from '../middleware/auth';
+} from '../lib/db.ts';
+import { broadcastServiceQueueChange } from '../lib/broadcast.ts';
+import { requireAuth } from '../middleware/auth.ts';
 
 const statusSchema = z.object({
   status: z.enum(['OPEN', 'PAUSED', 'CLOSED']),

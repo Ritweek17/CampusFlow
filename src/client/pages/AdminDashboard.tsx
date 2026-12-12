@@ -54,6 +54,7 @@ export function AdminDashboard() {
   const [svcPrefix, setSvcPrefix] = useState('');
   const [svcDesc, setSvcDesc] = useState('');
   const [svcDefaultSec, setSvcDefaultSec] = useState(180);
+  const [svcMaxCapacity, setSvcMaxCapacity] = useState(999);
   const [svcOpeningHours, setSvcOpeningHours] = useState('09:30 AM – 04:30 PM');
   const [svcNextOpenLabel, setSvcNextOpenLabel] = useState('Tomorrow 09:30 AM IST');
   const [svcSubmitting, setSvcSubmitting] = useState(false);
@@ -105,7 +106,14 @@ export function AdminDashboard() {
     rooms: ['display:campus'],
     enabled: isAdmin,
     onMessage: (msg) => {
-      if (msg.type === 'queue:updated' || msg.type === 'display:refresh' || msg.type === 'token:called') {
+      if (msg.type === 'queue:slot_freed') {
+        pushToast('Slot Free — Queue Reopened', msg.message, 'success');
+        fetchAllAdminData();
+      } else if (
+        msg.type === 'queue:updated' ||
+        msg.type === 'display:refresh' ||
+        msg.type === 'token:called'
+      ) {
         fetchAllAdminData();
       }
     },
@@ -118,6 +126,7 @@ export function AdminDashboard() {
     setSvcPrefix('');
     setSvcDesc('');
     setSvcDefaultSec(180);
+    setSvcMaxCapacity(999);
     setSvcOpeningHours('09:30 AM – 04:30 PM');
     setSvcNextOpenLabel('Tomorrow 09:30 AM IST');
     setServiceModalOpen(true);
@@ -129,6 +138,7 @@ export function AdminDashboard() {
     setSvcPrefix(svc.codePrefix);
     setSvcDesc(svc.description);
     setSvcDefaultSec(svc.defaultServiceSec);
+    setSvcMaxCapacity(svc.maxQueueCapacity);
     setSvcOpeningHours(svc.openingHours);
     setSvcNextOpenLabel(svc.nextOpenLabel);
     setServiceModalOpen(true);
@@ -138,22 +148,25 @@ export function AdminDashboard() {
     e.preventDefault();
     setSvcSubmitting(true);
     try {
+      const clampedCapacity = Math.max(1, Math.min(999, Math.round(Number(svcMaxCapacity) || 999)));
       if (editingService) {
         const { services: updated } = await api.updateAdminService(editingService.id, {
           name: svcName.trim(),
           description: svcDesc.trim(),
           defaultServiceSec: Number(svcDefaultSec),
+          maxQueueCapacity: clampedCapacity,
           openingHours: svcOpeningHours.trim(),
           nextOpenLabel: svcNextOpenLabel.trim(),
         });
         setServices(updated);
-        pushToast('Service Updated', `${svcName} settings & hours saved.`, 'success');
+        pushToast('Service Updated', `${svcName} settings, hours & capacity saved.`, 'success');
       } else {
         const { services: updated } = await api.createAdminService({
           name: svcName.trim(),
           codePrefix: svcPrefix.trim().toUpperCase(),
           description: svcDesc.trim(),
           defaultServiceSec: Number(svcDefaultSec),
+          maxQueueCapacity: clampedCapacity,
           openingHours: svcOpeningHours.trim(),
           nextOpenLabel: svcNextOpenLabel.trim(),
         });
@@ -603,7 +616,7 @@ export function AdminDashboard() {
                   <th className="py-3 pr-4">Service</th>
                   <th className="py-3 px-3">Prefix</th>
                   <th className="py-3 px-3">Schedule & Hours</th>
-                  <th className="py-3 px-3 text-right">Waiting</th>
+                  <th className="py-3 px-3 text-right">Active / Cap</th>
                   <th className="py-3 px-3 text-right">Avg Time</th>
                   <th className="py-3 px-3">Desk Status</th>
                   <th className="py-3 pl-4 text-right">Actions</th>
@@ -638,8 +651,17 @@ export function AdminDashboard() {
                         Next: {svc.nextOpenLabel}
                       </p>
                     </td>
-                    <td className="py-3.5 px-3 text-right font-mono font-semibold tabular-nums text-[#0F172A]">
-                      {svc.waitingCount}
+                    <td className="py-3.5 px-3 text-right">
+                      <p
+                        className={`font-mono text-sm font-bold tabular-nums ${
+                          svc.isQueueFull ? 'text-[#E11D48]' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {svc.activeCount} / {svc.maxQueueCapacity}
+                      </p>
+                      <p className="font-mono text-[10px] tabular-nums text-[#64748B]">
+                        {svc.waitingCount} wait · {svc.inServiceCount} active
+                      </p>
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono tabular-nums text-[#64748B]">
                       {formatDurationShort(svc.rollingAvgSec)}
@@ -779,10 +801,15 @@ export function AdminDashboard() {
                     <tr key={cnt.id} className="hover:bg-[#F8FAFC]">
                       <td className="py-3.5 pr-4 font-semibold text-[#0F172A]">{cnt.name}</td>
                       <td className="py-3.5 px-3 text-[#475569]">
-                        <span className="mr-1.5 font-mono text-xs font-bold text-[#2563EB]">
-                          {cnt.serviceCodePrefix}
-                        </span>
-                        {cnt.serviceName}
+                        <div>
+                          <span className="mr-1.5 font-mono text-xs font-bold text-[#2563EB]">
+                            {cnt.serviceCodePrefix}
+                          </span>
+                          {cnt.serviceName}
+                        </div>
+                        <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#64748B]">
+                          {cnt.activeCount}/{cnt.maxQueueCapacity} active ({cnt.waitingCount} wait)
+                        </p>
                       </td>
                       <td className="py-3.5 px-3 text-xs text-[#64748B]">
                         {cnt.currentStaffName ?? 'Unassigned'}
@@ -962,19 +989,36 @@ export function AdminDashboard() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A]">
-                  Default Service Duration (seconds)
-                </label>
-                <input
-                  type="number"
-                  min={30}
-                  max={1800}
-                  required
-                  value={svcDefaultSec}
-                  onChange={(e) => setSvcDefaultSec(Number(e.target.value))}
-                  className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 font-mono text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A]">
+                    Avg Service Time (sec)
+                  </label>
+                  <input
+                    type="number"
+                    min={30}
+                    max={1800}
+                    required
+                    value={svcDefaultSec}
+                    onChange={(e) => setSvcDefaultSec(Number(e.target.value))}
+                    className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 font-mono text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A]">
+                    Max Queue Capacity (1–999)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    required
+                    value={svcMaxCapacity}
+                    onChange={(e) => setSvcMaxCapacity(Number(e.target.value))}
+                    className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 font-mono text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">

@@ -4,11 +4,11 @@ import path from 'node:path';
 import fs from 'node:fs';
 import express from 'express';
 import { getRequestListener } from '@hono/node-server';
-import { createApiApp } from './src/worker/app';
-import { seedCampusDatabase } from './src/worker/lib/db';
-import type { AppBindings } from './src/worker/lib/types';
-import { LocalSqliteD1Adapter } from './src/server/sqliteAdapter';
-import { LocalQueueHub } from './src/server/localQueueHub';
+import { createApiApp } from './src/worker/app.ts';
+import { seedCampusDatabase } from './src/worker/lib/db.ts';
+import type { AppBindings } from './src/worker/lib/types.ts';
+import { LocalSqliteD1Adapter } from './src/server/sqliteAdapter.ts';
+import { LocalQueueHub } from './src/server/localQueueHub.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -31,6 +31,20 @@ async function startServer() {
   try {
     await sqliteDb.exec(
       `ALTER TABLE services ADD COLUMN next_open_label TEXT NOT NULL DEFAULT 'Tomorrow 09:30 AM IST';`
+    );
+  } catch {
+    // column already exists
+  }
+  try {
+    await sqliteDb.exec(
+      `ALTER TABLE services ADD COLUMN max_queue_capacity INTEGER NOT NULL DEFAULT 999;`
+    );
+  } catch {
+    // column already exists
+  }
+  try {
+    await sqliteDb.exec(
+      `ALTER TABLE tokens ADD COLUMN is_reserved INTEGER NOT NULL DEFAULT 0;`
     );
   } catch {
     // column already exists
@@ -81,10 +95,18 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(rootDir, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(express.static(distDir, { maxAge: '5m' }));
     app.use((_req, res) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(indexFile);
       } else {
         res.status(404).send('Build output not found. Run npm run build.');

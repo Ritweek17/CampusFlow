@@ -1,7 +1,7 @@
 import type { Context, Next } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import type { AppBindings, AuthUser, UserRole } from '../lib/types';
-import { getJwtSecret, verifyJwt } from '../lib/crypto';
+import type { AppBindings, AuthUser, UserRole } from '../lib/types.ts';
+import { getJwtSecret, verifyJwt } from '../lib/crypto.ts';
 
 export const AUTH_COOKIE_NAME = 'cf_session';
 

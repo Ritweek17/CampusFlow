@@ -4,16 +4,17 @@ import type {
   ExecutionContext,
   Fetcher,
 } from '@cloudflare/workers-types';
-import { createApiApp } from './app';
+import { createApiApp } from './app.ts';
+import { seedCampusDatabase } from './lib/db.ts';
 import type {
   AppBindings,
   D1LikeDatabase,
   QueueHubCoordinator,
   QueueWsMessage,
   TokenStatusDetail,
-} from './lib/types';
+} from './lib/types.ts';
 
-export { QueueHub } from './durable/QueueHub';
+export { QueueHub } from './durable/QueueHub.ts';
 
 export interface WorkerEnv {
   DB: D1Database;
@@ -24,6 +25,7 @@ export interface WorkerEnv {
 }
 
 const apiApp = createApiApp();
+let ensuredInitialSeed = false;
 
 function createDurableObjectCoordinator(namespace: DurableObjectNamespace): QueueHubCoordinator {
   const getStub = () => {
@@ -56,6 +58,9 @@ function createDurableObjectCoordinator(namespace: DurableObjectNamespace): Queu
             fromServiceId: string;
             fromServiceName: string;
             toServiceName: string;
+            sourceSlotFreed?: boolean;
+            sourceAvailableSlots?: number;
+            sourceMaxCapacity?: number;
           }
         | { ok: false; status: number; error: string };
     },
@@ -94,8 +99,18 @@ export default {
 
     // REST API handled by shared Hono app
     if (url.pathname.startsWith('/api/')) {
+      const db = env.DB as unknown as D1LikeDatabase;
+      if (!ensuredInitialSeed) {
+        try {
+          await seedCampusDatabase(db, false);
+          ensuredInitialSeed = true;
+        } catch {
+          // Allow request to proceed so /api/health reports any migration issue clearly
+        }
+      }
+
       const bindings: AppBindings = {
-        DB: env.DB as unknown as D1LikeDatabase,
+        DB: db,
         QUEUE_HUB_CLIENT: createDurableObjectCoordinator(env.QUEUE_HUB),
         JWT_SECRET: env.JWT_SECRET,
         CAMPUS_TIMEZONE: env.CAMPUS_TIMEZONE,

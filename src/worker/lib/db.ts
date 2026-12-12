@@ -3,6 +3,7 @@ import type {
   CounterStatus,
   CounterWithDetails,
   D1LikeDatabase,
+  DeskState,
   DisplaySnapshot,
   ServiceRow,
   ServiceWithStats,
@@ -11,16 +12,16 @@ import type {
   TokenStatus,
   TokenStatusDetail,
   UserRow,
-} from './types';
-import { generateId, hashPassword } from './crypto';
+} from './types.ts';
+import { generateId, hashPassword } from './crypto.ts';
 import {
   computeEtaSec,
   computeRollingAvgSec,
   formatTokenCode,
   GRACE_PERIOD_MS,
   isValidStatusTransition,
-} from './eta';
-import { getIstHour, getIstQueueDate, istTimeToUtcIso, nowIso, parseTimestampMs } from './time';
+} from './eta.ts';
+import { getIstHour, getIstQueueDate, istTimeToUtcIso, nowIso, parseTimestampMs } from './time.ts';
 
 export async function logTokenEvent(
   db: D1LikeDatabase,
@@ -86,6 +87,90 @@ export async function countWaitingForService(
   return Number(row?.cnt ?? 0);
 }
 
+export async function countInServiceForService(
+  db: D1LikeDatabase,
+  serviceId: string,
+  queueDate: string = getIstQueueDate()
+): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) as cnt FROM tokens
+       WHERE service_id = ? AND queue_date = ? AND status IN ('CALLED', 'SERVING')`
+    )
+    .bind(serviceId, queueDate)
+    .first<{ cnt: number }>();
+  return Number(row?.cnt ?? 0);
+}
+
+export async function countActiveForService(
+  db: D1LikeDatabase,
+  serviceId: string,
+  queueDate: string = getIstQueueDate()
+): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) as cnt FROM tokens
+       WHERE service_id = ? AND queue_date = ? AND status IN ('WAITING', 'CALLED', 'SERVING')`
+    )
+    .bind(serviceId, queueDate)
+    .first<{ cnt: number }>();
+  return Number(row?.cnt ?? 0);
+}
+
+export async function computeServiceDeskState(
+  db: D1LikeDatabase,
+  serviceId: string,
+  maxQueueCapacity: number,
+  queueDate: string = getIstQueueDate()
+): Promise<{
+  openCounters: number;
+  pausedCounters: number;
+  totalCounters: number;
+  waitingCount: number;
+  inServiceCount: number;
+  activeCount: number;
+  isQueueFull: boolean;
+  deskState: DeskState;
+}> {
+  const waitingCount = await countWaitingForService(db, serviceId, queueDate);
+  const inServiceCount = await countInServiceForService(db, serviceId, queueDate);
+  const activeCount = waitingCount + inServiceCount;
+  const openCounters = await countOpenCountersForService(db, serviceId);
+  const pausedRow = await db
+    .prepare(`SELECT COUNT(*) as cnt FROM counters WHERE service_id = ? AND status = 'PAUSED'`)
+    .bind(serviceId)
+    .first<{ cnt: number }>();
+  const pausedCounters = Number(pausedRow?.cnt ?? 0);
+  const totalRow = await db
+    .prepare(`SELECT COUNT(*) as cnt FROM counters WHERE service_id = ?`)
+    .bind(serviceId)
+    .first<{ cnt: number }>();
+  const totalCounters = Number(totalRow?.cnt ?? 0);
+
+  const isQueueFull = activeCount >= maxQueueCapacity;
+
+  const deskState: DeskState = isQueueFull
+    ? 'FULL'
+    : openCounters > 0
+    ? 'OPEN'
+    : pausedCounters > 0
+    ? 'PAUSED'
+    : totalCounters === 0
+    ? 'OPEN'
+    : 'CLOSED';
+
+  return {
+    openCounters,
+    pausedCounters,
+    totalCounters,
+    waitingCount,
+    inServiceCount,
+    activeCount,
+    isQueueFull,
+    deskState,
+  };
+}
+
 export async function listServicesWithStats(
   db: D1LikeDatabase,
   includeInactive: boolean = false
@@ -99,27 +184,8 @@ export async function listServicesWithStats(
   const out: ServiceWithStats[] = [];
 
   for (const svc of services) {
-    const waitingCount = await countWaitingForService(db, svc.id, queueDate);
-    const openCounters = await countOpenCountersForService(db, svc.id);
-    const pausedRow = await db
-      .prepare(`SELECT COUNT(*) as cnt FROM counters WHERE service_id = ? AND status = 'PAUSED'`)
-      .bind(svc.id)
-      .first<{ cnt: number }>();
-    const pausedCounters = Number(pausedRow?.cnt ?? 0);
-    const totalRow = await db
-      .prepare(`SELECT COUNT(*) as cnt FROM counters WHERE service_id = ?`)
-      .bind(svc.id)
-      .first<{ cnt: number }>();
-    const totalCounters = Number(totalRow?.cnt ?? 0);
-
-    const deskState: CounterStatus =
-      openCounters > 0
-        ? 'OPEN'
-        : pausedCounters > 0
-        ? 'PAUSED'
-        : totalCounters === 0
-        ? 'OPEN'
-        : 'CLOSED';
+    const maxQueueCapacity = Math.max(1, Math.min(999, Number(svc.max_queue_capacity ?? 999)));
+    const stats = await computeServiceDeskState(db, svc.id, maxQueueCapacity, queueDate);
 
     out.push({
       id: svc.id,
@@ -130,13 +196,22 @@ export async function listServicesWithStats(
       rollingAvgSec: Number(svc.rolling_avg_sec),
       openingHours: svc.opening_hours ?? '09:30 AM – 04:30 PM',
       nextOpenLabel: svc.next_open_label ?? 'Tomorrow 09:30 AM IST',
+      maxQueueCapacity,
+      availableSlots: Math.max(0, maxQueueCapacity - stats.activeCount),
+      isQueueFull: stats.isQueueFull,
       isActive: Number(svc.is_active) === 1,
-      waitingCount,
-      openCounters,
-      pausedCounters,
-      totalCounters,
-      deskState,
-      estimatedWaitSec: computeEtaSec(waitingCount + 1, Number(svc.rolling_avg_sec), openCounters),
+      waitingCount: stats.waitingCount,
+      inServiceCount: stats.inServiceCount,
+      activeCount: stats.activeCount,
+      openCounters: stats.openCounters,
+      pausedCounters: stats.pausedCounters,
+      totalCounters: stats.totalCounters,
+      deskState: stats.deskState,
+      estimatedWaitSec: computeEtaSec(
+        stats.waitingCount + 1,
+        Number(svc.rolling_avg_sec),
+        stats.openCounters
+      ),
     });
   }
 
@@ -189,11 +264,12 @@ export async function buildTokenStatusDetail(
     : null;
 
   const positionAhead = await getTokensAheadCount(db, token);
-  const openCounters = await countOpenCountersForService(db, token.service_id);
+  const maxQueueCapacity = Math.max(1, Math.min(999, Number(service?.max_queue_capacity ?? 999)));
+  const deskStats = await computeServiceDeskState(db, token.service_id, maxQueueCapacity, token.queue_date);
   const rollingAvg = Number(service?.rolling_avg_sec ?? 180);
   const etaSec =
     token.status === 'WAITING'
-      ? computeEtaSec(positionAhead + 1, rollingAvg, openCounters)
+      ? computeEtaSec(positionAhead + 1, rollingAvg, deskStats.openCounters)
       : 0;
 
   let graceExpiresAt: string | null = null;
@@ -219,6 +295,10 @@ export async function buildTokenStatusDetail(
     counterName: counter?.name ?? null,
     status: token.status,
     priority: Number(token.priority),
+    isReserved: Number(token.is_reserved ?? 0) === 1,
+    deskState: deskStats.deskState,
+    deskOpeningHours: service?.opening_hours ?? '09:30 AM – 04:30 PM',
+    deskNextOpenLabel: service?.next_open_label ?? 'Tomorrow 09:30 AM IST',
     requeueCount: Number(token.requeue_count),
     positionAhead,
     etaSec,
@@ -260,11 +340,70 @@ export async function getNextSequenceNumber(
   return Number(row?.max_seq ?? 0) + 1;
 }
 
+/**
+ * Allocates the visible token slot number (1..maxQueueCapacity, default 999) based on
+ * currently active tokens (WAITING / CALLED / SERVING):
+ * - If active queue is empty (0 candidates), resets cleanly back to slot 1 (e.g. DOC-001).
+ * - If activeCount >= maxQueueCapacity, marks queue as FULL (Temporarily Closed).
+ * - Otherwise increments from the highest active slot up to maxQueueCapacity, or wraps to
+ *   the lowest freed slot in 1..maxQueueCapacity so slots recycle automatically as staff serve.
+ */
+async function allocateActiveDisplaySlot(
+  db: D1LikeDatabase,
+  serviceId: string,
+  codePrefix: string,
+  queueDate: string,
+  maxQueueCapacity: number
+): Promise<{ full: true; activeCount: number } | { full: false; slot: number; activeCount: number }> {
+  const { results: activeRows } = await db
+    .prepare(
+      `SELECT token_code FROM tokens
+       WHERE service_id = ? AND queue_date = ? AND status IN ('WAITING', 'CALLED', 'SERVING')`
+    )
+    .bind(serviceId, queueDate)
+    .all<{ token_code: string }>();
+
+  const activeCount = activeRows.length;
+  if (activeCount >= maxQueueCapacity) {
+    return { full: true, activeCount };
+  }
+  if (activeCount === 0) {
+    return { full: false, slot: 1, activeCount: 0 };
+  }
+
+  const prefixUpper = `${codePrefix.toUpperCase()}-`;
+  const usedSlots = new Set<number>();
+  let maxUsed = 0;
+
+  for (const r of activeRows) {
+    if (r.token_code.toUpperCase().startsWith(prefixUpper)) {
+      const num = Number.parseInt(r.token_code.slice(prefixUpper.length), 10);
+      if (Number.isFinite(num) && num >= 1 && num <= maxQueueCapacity) {
+        usedSlots.add(num);
+        if (num > maxUsed) maxUsed = num;
+      }
+    }
+  }
+
+  if (maxUsed < maxQueueCapacity) {
+    return { full: false, slot: maxUsed + 1, activeCount };
+  }
+
+  for (let candidate = 1; candidate <= maxQueueCapacity; candidate++) {
+    if (!usedSlots.has(candidate)) {
+      return { full: false, slot: candidate, activeCount };
+    }
+  }
+
+  return { full: true, activeCount };
+}
+
 export async function joinQueueToken(
   db: D1LikeDatabase,
   serviceId: string,
   studentIdentifier: string,
-  studentName?: string
+  studentName?: string,
+  reserveForClosed: boolean = false
 ): Promise<
   | { ok: true; token: TokenStatusDetail; alreadyActive: boolean }
   | { ok: false; status: number; error: string }
@@ -297,7 +436,24 @@ export async function joinQueueToken(
     return { ok: true, token: detail, alreadyActive: true };
   }
 
-  // Enforce closed desk rule: if counters exist and ALL are CLOSED, inform student of opening schedule
+  const maxQueueCapacity = Math.max(1, Math.min(999, Number(service.max_queue_capacity ?? 999)));
+  const slotAlloc = await allocateActiveDisplaySlot(
+    db,
+    serviceId,
+    service.code_prefix,
+    queueDate,
+    maxQueueCapacity
+  );
+
+  if (slotAlloc.full) {
+    return {
+      ok: false,
+      status: 409,
+      error: `${service.name} is temporarily closed — queue is full (${maxQueueCapacity}/${maxQueueCapacity} slots occupied). It will reopen automatically as soon as a slot frees up.`,
+    };
+  }
+
+  // Check counter state for closed-desk handling & reservation
   const counterCounts = await db
     .prepare(
       `SELECT
@@ -313,19 +469,21 @@ export async function joinQueueToken(
   const totalCounters = Number(counterCounts?.total ?? 0);
   const openCnt = Number(counterCounts?.open_cnt ?? 0);
   const pausedCnt = Number(counterCounts?.paused_cnt ?? 0);
+  const isDeskClosed = totalCounters > 0 && openCnt === 0 && pausedCnt === 0;
 
-  if (totalCounters > 0 && openCnt === 0 && pausedCnt === 0) {
+  if (isDeskClosed && !reserveForClosed) {
     const hours = service.opening_hours ?? '09:30 AM – 04:30 PM';
     const nextOpen = service.next_open_label ?? 'Tomorrow 09:30 AM IST';
     return {
       ok: false,
       status: 409,
-      error: `${service.name} is currently closed. Next opening: ${nextOpen} (Hours: ${hours}).`,
+      error: `${service.name} is currently closed. Next opening: ${nextOpen} (Hours: ${hours}). Use Reserve Token to book your spot for the next opening.`,
     };
   }
 
+  const isReservedFlag = isDeskClosed && reserveForClosed ? 1 : 0;
   const seq = await getNextSequenceNumber(db, serviceId, queueDate);
-  const tokenCode = formatTokenCode(service.code_prefix, seq);
+  const tokenCode = formatTokenCode(service.code_prefix, slotAlloc.slot);
   const id = generateId('tkn');
   const now = nowIso();
   const sortTs = Date.now();
@@ -335,16 +493,17 @@ export async function joinQueueToken(
       `INSERT INTO tokens (
          id, token_code, sequence_number, queue_date,
          student_identifier, student_name, service_id, counter_id,
-         status, priority, requeue_count, sort_timestamp, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'WAITING', 0, 0, ?, ?)`
+         status, priority, is_reserved, requeue_count, sort_timestamp, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'WAITING', 0, ?, 0, ?, ?)`
     )
-    .bind(id, tokenCode, seq, queueDate, normalizedId, cleanName, serviceId, sortTs, now)
+    .bind(id, tokenCode, seq, queueDate, normalizedId, cleanName, serviceId, isReservedFlag, sortTs, now)
     .run();
 
   await logTokenEvent(db, id, 'CREATED', null, {
     serviceId,
     tokenCode,
     studentIdentifier: normalizedId,
+    isReserved: isReservedFlag === 1,
   });
 
   const created = await db.prepare(`SELECT * FROM tokens WHERE id = ?`).bind(id).first<TokenRow>();
@@ -395,6 +554,7 @@ export async function listCountersWithDetails(db: D1LikeDatabase): Promise<Count
          c.id, c.name, c.service_id, c.current_staff_id, c.status,
          s.name as service_name, s.code_prefix as service_code_prefix,
          s.opening_hours as opening_hours, s.next_open_label as next_open_label,
+         s.max_queue_capacity as max_queue_capacity,
          u.name as staff_name
        FROM counters c
        JOIN services s ON s.id = c.service_id
@@ -411,6 +571,7 @@ export async function listCountersWithDetails(db: D1LikeDatabase): Promise<Count
       service_code_prefix: string;
       opening_hours: string | null;
       next_open_label: string | null;
+      max_queue_capacity: number | null;
       staff_name: string | null;
     }>();
 
@@ -427,6 +588,9 @@ export async function listCountersWithDetails(db: D1LikeDatabase): Promise<Count
       .first<TokenRow>();
 
     const waitingCount = await countWaitingForService(db, row.service_id, queueDate);
+    const inServiceCount = await countInServiceForService(db, row.service_id, queueDate);
+    const activeCount = waitingCount + inServiceCount;
+    const maxQueueCapacity = Math.max(1, Math.min(999, Number(row.max_queue_capacity ?? 999)));
 
     out.push({
       id: row.id,
@@ -436,11 +600,15 @@ export async function listCountersWithDetails(db: D1LikeDatabase): Promise<Count
       serviceCodePrefix: row.service_code_prefix,
       openingHours: row.opening_hours ?? '09:30 AM – 04:30 PM',
       nextOpenLabel: row.next_open_label ?? 'Tomorrow 09:30 AM IST',
+      maxQueueCapacity,
+      isQueueFull: activeCount >= maxQueueCapacity,
       currentStaffId: row.current_staff_id,
       currentStaffName: row.staff_name,
       status: row.status,
       currentToken: activeToken ? await buildTokenStatusDetail(db, activeToken) : null,
       waitingCount,
+      inServiceCount,
+      activeCount,
     });
   }
   return out;
@@ -550,7 +718,15 @@ export async function transitionTokenState(
   targetStatus: 'SERVING' | 'SERVED' | 'SKIPPED' | 'CANCELLED',
   actorId: string | null
 ): Promise<
-  | { ok: true; token: TokenStatusDetail; serviceRollingAvgSec: number }
+  | {
+      ok: true;
+      token: TokenStatusDetail;
+      serviceRollingAvgSec: number;
+      slotFreed: boolean;
+      availableSlots: number;
+      maxQueueCapacity: number;
+      serviceName: string;
+    }
   | { ok: false; status: number; error: string }
 > {
   const token = await db
@@ -572,6 +748,9 @@ export async function transitionTokenState(
 
   const now = nowIso();
   const service = await getServiceById(db, token.service_id);
+  const maxQueueCapacity = Math.max(1, Math.min(999, Number(service?.max_queue_capacity ?? 999)));
+  const prevActiveCount = await countActiveForService(db, token.service_id, token.queue_date);
+  const wasFull = prevActiveCount >= maxQueueCapacity;
   let updatedRollingAvg = Number(service?.rolling_avg_sec ?? 180);
 
   if (targetStatus === 'SERVING') {
@@ -614,6 +793,10 @@ export async function transitionTokenState(
     await logTokenEvent(db, tokenId, 'CANCELLED', actorId, { previousStatus: token.status });
   }
 
+  const newActiveCount = await countActiveForService(db, token.service_id, token.queue_date);
+  const slotFreed = wasFull && newActiveCount < maxQueueCapacity;
+  const availableSlots = Math.max(0, maxQueueCapacity - newActiveCount);
+
   const refreshed = await db
     .prepare(`SELECT * FROM tokens WHERE id = ?`)
     .bind(tokenId)
@@ -626,6 +809,10 @@ export async function transitionTokenState(
     ok: true,
     token: await buildTokenStatusDetail(db, refreshed),
     serviceRollingAvgSec: updatedRollingAvg,
+    slotFreed,
+    availableSlots,
+    maxQueueCapacity,
+    serviceName: service?.name ?? 'Campus Desk',
   };
 }
 
@@ -645,6 +832,9 @@ export async function executeTransferToken(
       fromServiceId: string;
       fromServiceName: string;
       toServiceName: string;
+      sourceSlotFreed: boolean;
+      sourceAvailableSlots: number;
+      sourceMaxCapacity: number;
     }
   | { ok: false; status: number; error: string }
 > {
@@ -673,6 +863,20 @@ export async function executeTransferToken(
     return { ok: false, status: 404, error: 'Target service not found or inactive.' };
   }
 
+  const targetCap = Math.max(1, Math.min(999, Number(toService.max_queue_capacity ?? 999)));
+  const targetActive = await countActiveForService(db, targetServiceId, token.queue_date);
+  if (targetActive >= targetCap) {
+    return {
+      ok: false,
+      status: 409,
+      error: `${toService.name} is temporarily closed (${targetCap}/${targetCap} slots full).`,
+    };
+  }
+
+  const sourceCap = Math.max(1, Math.min(999, Number(fromService?.max_queue_capacity ?? 999)));
+  const prevSourceActive = await countActiveForService(db, token.service_id, token.queue_date);
+  const sourceWasFull = prevSourceActive >= sourceCap;
+
   const newSeq = await getNextSequenceNumber(db, targetServiceId, token.queue_date);
   const newSortTs = Date.now();
 
@@ -700,6 +904,10 @@ export async function executeTransferToken(
     preservedTokenCode: token.token_code,
   });
 
+  const newSourceActive = await countActiveForService(db, token.service_id, token.queue_date);
+  const sourceSlotFreed = sourceWasFull && newSourceActive < sourceCap;
+  const sourceAvailableSlots = Math.max(0, sourceCap - newSourceActive);
+
   const refreshed = await db
     .prepare(`SELECT * FROM tokens WHERE id = ?`)
     .bind(tokenId)
@@ -714,6 +922,9 @@ export async function executeTransferToken(
     fromServiceId: token.service_id,
     fromServiceName: fromService?.name ?? 'Previous Desk',
     toServiceName: toService.name,
+    sourceSlotFreed,
+    sourceAvailableSlots,
+    sourceMaxCapacity: sourceCap,
   };
 }
 
@@ -807,27 +1018,33 @@ export async function getDisplaySnapshot(db: D1LikeDatabase): Promise<DisplaySna
   const services = await listServicesWithStats(db, false);
   const serviceMap = new Map(services.map((s) => [s.id, s]));
 
-  const nowServing = counters.map((c) => ({
-    counterId: c.id,
-    counterName: c.name,
-    counterStatus: c.status,
-    serviceId: c.serviceId,
-    serviceName: c.serviceName,
-    serviceCodePrefix: c.serviceCodePrefix,
-    openingHours: c.openingHours,
-    nextOpenLabel: c.nextOpenLabel,
-    waitingCount: c.waitingCount,
-    token: c.currentToken
-      ? {
-          id: c.currentToken.id,
-          tokenCode: c.currentToken.tokenCode,
-          status: c.currentToken.status,
-          studentName: c.currentToken.studentName,
-          calledAt: c.currentToken.calledAt,
-          servingStartedAt: c.currentToken.servingStartedAt,
-        }
-      : null,
-  }));
+  const nowServing = counters
+    .filter((c) => serviceMap.has(c.serviceId))
+    .map((c) => ({
+      counterId: c.id,
+      counterName: c.name,
+      counterStatus: c.status,
+      serviceId: c.serviceId,
+      serviceName: c.serviceName,
+      serviceCodePrefix: c.serviceCodePrefix,
+      openingHours: c.openingHours,
+      nextOpenLabel: c.nextOpenLabel,
+      waitingCount: c.waitingCount,
+      inServiceCount: c.inServiceCount,
+      activeCount: c.activeCount,
+      maxQueueCapacity: c.maxQueueCapacity,
+      isQueueFull: c.isQueueFull,
+      token: c.currentToken
+        ? {
+            id: c.currentToken.id,
+            tokenCode: c.currentToken.tokenCode,
+            status: c.currentToken.status,
+            studentName: c.currentToken.studentName,
+            calledAt: c.currentToken.calledAt,
+            servingStartedAt: c.currentToken.servingStartedAt,
+          }
+        : null,
+    }));
 
   const { results: waitingRows } = await db
     .prepare(
@@ -854,6 +1071,7 @@ export async function getDisplaySnapshot(db: D1LikeDatabase): Promise<DisplaySna
       serviceName: row.service_name,
       serviceCodePrefix: row.service_code_prefix,
       priority: Number(row.priority),
+      isReserved: Number(row.is_reserved ?? 0) === 1,
       etaSec,
       positionInService: pos,
     };
@@ -1240,31 +1458,33 @@ export async function seedCampusDatabase(
     svcId: string;
     prefix: string;
     seq: number;
+    slot: number;
     roll: string;
     name: string;
     counterId: string | null;
     status: TokenStatus;
     priority: number;
+    isReserved?: boolean;
     offsetMin: number;
   }> = [
-    { id: 'tkn_live_doc_6', svcId: 'svc_doc', prefix: 'DOC', seq: 6, roll: 'CS24B008', name: 'Riya Kapoor', counterId: 'cnt_1', status: 'SERVING', priority: 0, offsetMin: -12 },
-    { id: 'tkn_live_doc_7', svcId: 'svc_doc', prefix: 'DOC', seq: 7, roll: 'EC24B051', name: 'Harshvardhan Jain', counterId: null, status: 'WAITING', priority: 0, offsetMin: -8 },
-    { id: 'tkn_live_doc_8', svcId: 'svc_doc', prefix: 'DOC', seq: 8, roll: 'ME24B022', name: 'Nandini Rao', counterId: null, status: 'WAITING', priority: 0, offsetMin: -5 },
-    { id: 'tkn_live_doc_9', svcId: 'svc_doc', prefix: 'DOC', seq: 9, roll: 'CS23B105', name: 'Karan Mehta', counterId: null, status: 'WAITING', priority: 0, offsetMin: -2 },
+    { id: 'tkn_live_doc_6', svcId: 'svc_doc', prefix: 'DOC', seq: 6, slot: 1, roll: 'CS24B008', name: 'Riya Kapoor', counterId: 'cnt_1', status: 'SERVING', priority: 0, offsetMin: -12 },
+    { id: 'tkn_live_doc_7', svcId: 'svc_doc', prefix: 'DOC', seq: 7, slot: 2, roll: 'EC24B051', name: 'Harshvardhan Jain', counterId: null, status: 'WAITING', priority: 0, offsetMin: -8 },
+    { id: 'tkn_live_doc_8', svcId: 'svc_doc', prefix: 'DOC', seq: 8, slot: 3, roll: 'ME24B022', name: 'Nandini Rao', counterId: null, status: 'WAITING', priority: 0, offsetMin: -5 },
+    { id: 'tkn_live_doc_9', svcId: 'svc_doc', prefix: 'DOC', seq: 9, slot: 4, roll: 'CS23B105', name: 'Karan Mehta', counterId: null, status: 'WAITING', priority: 0, offsetMin: -2 },
 
-    { id: 'tkn_live_fee_7', svcId: 'svc_fee', prefix: 'FEE', seq: 7, roll: 'IT24B033', name: 'Aditi Kulkarni', counterId: 'cnt_2', status: 'CALLED', priority: 0, offsetMin: -9 },
-    { id: 'tkn_live_fee_8', svcId: 'svc_fee', prefix: 'FEE', seq: 8, roll: 'CS24B062', name: 'Yashwant Singh', counterId: null, status: 'WAITING', priority: 1, offsetMin: -6 },
-    { id: 'tkn_live_fee_9', svcId: 'svc_fee', prefix: 'FEE', seq: 9, roll: 'EE23B018', name: 'Pooja Krishnan', counterId: null, status: 'WAITING', priority: 0, offsetMin: -4 },
-    { id: 'tkn_live_fee_10', svcId: 'svc_fee', prefix: 'FEE', seq: 10, roll: 'CE24B044', name: 'Manish Verma', counterId: 'cnt_2', status: 'SKIPPED', priority: 0, offsetMin: -3 },
+    { id: 'tkn_live_fee_7', svcId: 'svc_fee', prefix: 'FEE', seq: 7, slot: 1, roll: 'IT24B033', name: 'Aditi Kulkarni', counterId: 'cnt_2', status: 'CALLED', priority: 0, offsetMin: -9 },
+    { id: 'tkn_live_fee_8', svcId: 'svc_fee', prefix: 'FEE', seq: 8, slot: 2, roll: 'CS24B062', name: 'Yashwant Singh', counterId: null, status: 'WAITING', priority: 1, offsetMin: -6 },
+    { id: 'tkn_live_fee_9', svcId: 'svc_fee', prefix: 'FEE', seq: 9, slot: 3, roll: 'EE23B018', name: 'Pooja Krishnan', counterId: null, status: 'WAITING', priority: 0, offsetMin: -4 },
+    { id: 'tkn_live_fee_10', svcId: 'svc_fee', prefix: 'FEE', seq: 10, slot: 4, roll: 'CE24B044', name: 'Manish Verma', counterId: 'cnt_2', status: 'SKIPPED', priority: 0, offsetMin: -3 },
 
-    { id: 'tkn_live_bon_4', svcId: 'svc_bon', prefix: 'BON', seq: 4, roll: 'CS23B039', name: 'Shruti Agarwal', counterId: null, status: 'WAITING', priority: 0, offsetMin: -7 },
-    { id: 'tkn_live_bon_5', svcId: 'svc_bon', prefix: 'BON', seq: 5, roll: 'EC23B084', name: 'Nikhil Bhat', counterId: null, status: 'WAITING', priority: 0, offsetMin: -3 },
+    { id: 'tkn_live_bon_4', svcId: 'svc_bon', prefix: 'BON', seq: 4, slot: 1, roll: 'CS23B039', name: 'Shruti Agarwal', counterId: null, status: 'WAITING', priority: 0, offsetMin: -7 },
+    { id: 'tkn_live_bon_5', svcId: 'svc_bon', prefix: 'BON', seq: 5, slot: 2, roll: 'EC23B084', name: 'Nikhil Bhat', counterId: null, status: 'WAITING', priority: 0, offsetMin: -3 },
 
-    { id: 'tkn_live_sch_3', svcId: 'svc_sch', prefix: 'SCH', seq: 3, roll: 'IT23B099', name: 'Farhan Siddiqui', counterId: null, status: 'WAITING', priority: 0, offsetMin: -6 },
+    { id: 'tkn_live_sch_3', svcId: 'svc_sch', prefix: 'SCH', seq: 3, slot: 1, roll: 'IT23B099', name: 'Farhan Siddiqui', counterId: null, status: 'WAITING', priority: 0, isReserved: true, offsetMin: -6 },
   ];
 
   for (const t of liveTokens) {
-    const code = formatTokenCode(t.prefix, t.seq);
+    const code = formatTokenCode(t.prefix, t.slot);
     const createdMs = now + t.offsetMin * 60 * 1000;
     const createdIso = new Date(createdMs).toISOString();
     const calledIso =
@@ -1278,9 +1498,9 @@ export async function seedCampusDatabase(
       .prepare(
         `INSERT OR IGNORE INTO tokens (
            id, token_code, sequence_number, queue_date, student_identifier, student_name,
-           service_id, counter_id, status, priority, requeue_count, sort_timestamp,
+           service_id, counter_id, status, priority, is_reserved, requeue_count, sort_timestamp,
            created_at, called_at, serving_started_at, skipped_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`
       )
       .bind(
         t.id,
@@ -1293,6 +1513,7 @@ export async function seedCampusDatabase(
         t.counterId,
         t.status,
         t.priority,
+        t.isReserved ? 1 : 0,
         createdMs,
         createdIso,
         calledIso,

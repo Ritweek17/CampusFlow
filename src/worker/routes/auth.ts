@@ -1,14 +1,14 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { AppBindings } from '../lib/types';
-import type { AppVariables } from '../middleware/auth';
-import { findUserByEmail } from '../lib/db';
-import { getJwtSecret, signJwt, verifyPassword } from '../lib/crypto';
+import type { AppBindings } from '../lib/types.ts';
+import type { AppVariables } from '../middleware/auth.ts';
+import { findUserByEmail } from '../lib/db.ts';
+import { getJwtSecret, signJwt, verifyPassword } from '../lib/crypto.ts';
 import {
   clearAuthCookie,
   getAuthenticatedUser,
   setAuthCookie,
-} from '../middleware/auth';
+} from '../middleware/auth.ts';
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid campus email address.'),
