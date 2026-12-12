@@ -87,8 +87,10 @@ export function DisplayBoard() {
   const fetchSnapshot = useCallback(async () => {
     try {
       const data = await api.getDisplaySnapshot();
-      setSnapshot(data);
-      setAddServiceId((prev) => prev || data.services[0]?.id || '');
+      if (data && Array.isArray(data.nowServing) && Array.isArray(data.services)) {
+        setSnapshot(data);
+        setAddServiceId((prev) => prev || data.services[0]?.id || '');
+      }
     } catch {
       // keep previous snapshot on transient failure
     }

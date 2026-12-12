@@ -87,8 +87,10 @@ export function JoinQueue() {
 
   const fetchServices = useCallback(async () => {
     try {
-      const { services: list } = await api.getServices();
-      setServices(list);
+      const res = await api.getServices();
+      if (Array.isArray(res?.services)) {
+        setServices(res.services);
+      }
     } catch {
       // ignore transient error
     }
@@ -96,7 +98,9 @@ export function JoinQueue() {
 
   const refreshToken = useCallback(async (id: string) => {
     try {
-      const { token: fresh } = await api.getTokenStatus(id);
+      const res = await api.getTokenStatus(id);
+      const fresh = res?.token;
+      if (!fresh) return;
       setToken(fresh);
       if (fresh.status === 'SERVED' || fresh.status === 'CANCELLED') {
         window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);

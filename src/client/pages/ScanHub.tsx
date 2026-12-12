@@ -57,7 +57,10 @@ export function ScanHub() {
   const fetchLiveBoard = useCallback(async () => {
     try {
       const data = await api.getDisplaySnapshot();
-      setSnapshot(data);
+      if (data && Array.isArray(data.services) && Array.isArray(data.nowServing)) {
+        setSnapshot(data);
+        setError(null);
+      }
     } catch {
       setError('Unable to load live campus counters. Please retry.');
     } finally {

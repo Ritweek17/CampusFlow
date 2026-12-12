@@ -71,17 +71,20 @@ export function StaffDesk() {
   const fetchCountersAndServices = useCallback(async () => {
     if (!user) return;
     try {
-      const [{ counters: cList }, { services: sList }] = await Promise.all([
-        api.getCounters(),
-        api.getServices(),
-      ]);
-      setCounters(cList);
-      setServices(sList);
-      setSelectedCounterId((prev) => {
-        if (prev && cList.some((c) => c.id === prev)) return prev;
-        const own = cList.find((c) => c.currentStaffId === user.id);
-        return own?.id ?? cList[0]?.id ?? '';
-      });
+      const [cRes, sRes] = await Promise.all([api.getCounters(), api.getServices()]);
+      const cList = Array.isArray(cRes?.counters) ? cRes.counters : null;
+      const sList = Array.isArray(sRes?.services) ? sRes.services : null;
+      if (cList) {
+        setCounters(cList);
+        setSelectedCounterId((prev) => {
+          if (prev && cList.some((c) => c.id === prev)) return prev;
+          const own = cList.find((c) => c.currentStaffId === user.id);
+          return own?.id ?? cList[0]?.id ?? '';
+        });
+      }
+      if (sList) {
+        setServices(sList);
+      }
     } catch {
       // ignore transient error
     }
@@ -90,9 +93,9 @@ export function StaffDesk() {
   const fetchSelectedQueue = useCallback(async () => {
     if (!user || !selectedCounter?.id) return;
     try {
-      const { waiting, skipped } = await api.getCounterQueue(selectedCounter.id);
-      setWaitingQueue(waiting);
-      setSkippedQueue(skipped);
+      const qRes = await api.getCounterQueue(selectedCounter.id);
+      if (Array.isArray(qRes?.waiting)) setWaitingQueue(qRes.waiting);
+      if (Array.isArray(qRes?.skipped)) setSkippedQueue(qRes.skipped);
     } catch {
       // ignore
     }

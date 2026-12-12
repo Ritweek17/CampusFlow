@@ -69,12 +69,32 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
 
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const contentType = res.headers.get('content-type') || '';
+  const text = await res.text();
+  let data: Record<string, unknown> | null = null;
+  if (text) {
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (parsed && typeof parsed === 'object') {
+        data = parsed as Record<string, unknown>;
+      }
+    } catch {
+      data = null;
+    }
+  }
+
   if (!res.ok) {
     const message =
-      typeof data.error === 'string' ? data.error : `Request failed (${res.status})`;
+      data && typeof data.error === 'string'
+        ? data.error
+        : `Request failed (${res.status})`;
     throw new ApiError(message, res.status);
   }
+
+  if (!data || !contentType.includes('application/json')) {
+    throw new ApiError('Server is reconnecting — please retry in a moment.', res.status || 503);
+  }
+
   if (method !== 'GET' && !path.startsWith('/api/auth/')) {
     notifyCrossTabSync(`${method} ${path}`);
   }

@@ -87,10 +87,16 @@ export function AdminDashboard() {
         api.getAdminServices(),
         api.getCounters(),
       ]);
-      setAnalytics(analyticsRes);
-      setServices(servicesRes.services);
-      setCounters(countersRes.counters);
-      setNewCounterServiceId((prev) => prev || servicesRes.services[0]?.id || '');
+      if (analyticsRes && analyticsRes.kpis) {
+        setAnalytics(analyticsRes);
+      }
+      if (Array.isArray(servicesRes?.services)) {
+        setServices(servicesRes.services);
+        setNewCounterServiceId((prev) => prev || servicesRes.services[0]?.id || '');
+      }
+      if (Array.isArray(countersRes?.counters)) {
+        setCounters(countersRes.counters);
+      }
     } catch {
       // ignore transient poll failures
     }

@@ -36,9 +36,11 @@ export function Home() {
 
   const fetchServices = useCallback(async () => {
     try {
-      const { services: data } = await api.getServices();
-      setServices(data);
-      setError(null);
+      const res = await api.getServices();
+      if (Array.isArray(res?.services)) {
+        setServices(res.services);
+        setError(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load campus queues.');
     } finally {
@@ -54,7 +56,7 @@ export function Home() {
       api
         .getTokenStatus(storedTokenId)
         .then(({ token }) => {
-          if (['WAITING', 'CALLED', 'SERVING', 'SKIPPED'].includes(token.status)) {
+          if (token && ['WAITING', 'CALLED', 'SERVING', 'SKIPPED'].includes(token.status)) {
             setSavedToken(token);
           } else {
             window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
@@ -83,9 +85,10 @@ export function Home() {
     onPollFallback: fetchServices,
   });
 
-  const totalActive = services.reduce((acc, s) => acc + s.activeCount, 0);
-  const totalOpenCounters = services.reduce((acc, s) => acc + s.openCounters, 0);
-  const openServices = services.filter((s) => s.deskState === 'OPEN');
+  const safeServices = Array.isArray(services) ? services : [];
+  const totalActive = safeServices.reduce((acc, s) => acc + (s.activeCount ?? 0), 0);
+  const totalOpenCounters = safeServices.reduce((acc, s) => acc + (s.openCounters ?? 0), 0);
+  const openServices = safeServices.filter((s) => s.deskState === 'OPEN');
   const fastestWait =
     openServices.length > 0 ? Math.min(...openServices.map((s) => s.estimatedWaitSec)) : 0;
 
@@ -235,7 +238,7 @@ export function Home() {
               />
             ))}
           </div>
-        ) : services.length === 0 ? (
+        ) : safeServices.length === 0 ? (
           <div className="mt-4 rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center">
             <p className="text-base font-semibold text-[#0F172A]">No active services right now</p>
             <p className="mt-1 text-sm text-[#64748B]">
@@ -244,7 +247,7 @@ export function Home() {
           </div>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-            {services.map((service) => {
+            {safeServices.map((service) => {
               const isFull = service.deskState === 'FULL';
               const isClosed = service.deskState === 'CLOSED';
               const isPaused = service.deskState === 'PAUSED';
