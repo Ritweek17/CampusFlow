@@ -47,7 +47,6 @@ export function AdminDashboard() {
 
   const [posterService, setPosterService] = useState<ServiceWithStats | null>(null);
 
-  // Add/Edit Service state
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceWithStats | null>(null);
   const [svcName, setSvcName] = useState('');
@@ -59,13 +58,11 @@ export function AdminDashboard() {
   const [svcNextOpenLabel, setSvcNextOpenLabel] = useState('Tomorrow 09:30 AM IST');
   const [svcSubmitting, setSvcSubmitting] = useState(false);
 
-  // Add Counter state
   const [newCounterName, setNewCounterName] = useState('');
   const [newCounterServiceId, setNewCounterServiceId] = useState('');
   const [newCounterStatus, setNewCounterStatus] = useState<CounterStatus>('OPEN');
   const [counterSubmitting, setCounterSubmitting] = useState(false);
 
-  // Reseed inline confirmation
   const [confirmReseed, setConfirmReseed] = useState(false);
   const [reseeding, setReseeding] = useState(false);
 
@@ -334,7 +331,7 @@ export function AdminDashboard() {
   if (authChecking) {
     return (
       <Layout>
-        <div className="mx-auto h-72 max-w-md animate-pulse rounded-2xl border border-[#E2E8F0] bg-white p-8" />
+        <div className="mx-auto h-72 max-w-md animate-pulse rounded-3xl border border-[#E8E8E3] bg-white p-8" />
       </Layout>
     );
   }
@@ -343,14 +340,14 @@ export function AdminDashboard() {
     return (
       <Layout>
         {user && user.role === 'STAFF' && (
-          <div className="mx-auto mb-5 flex max-w-md items-center justify-between rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs">
-            <span className="text-[#0F172A]">
+          <div className="mx-auto mb-5 flex max-w-md items-center justify-between rounded-2xl bg-[#FAF4E8] px-4 py-3 text-xs">
+            <span className="text-[#141413]">
               Signed in as <strong>{user.email}</strong> (STAFF). Admin access required.
             </span>
             <button
               type="button"
               onClick={handleLogout}
-              className="ml-3 whitespace-nowrap font-semibold text-[#2563EB] hover:underline"
+              className="ml-3 whitespace-nowrap font-medium text-[#2C5F4F] hover:underline"
             >
               Switch Account
             </button>
@@ -374,24 +371,24 @@ export function AdminDashboard() {
   return (
     <Layout maxWidthClass="max-w-7xl">
       {/* Header */}
-      <div className="no-print flex flex-col gap-4 border-b border-[#E2E8F0] pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="no-print flex flex-col gap-4 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono text-xs font-semibold text-[#2563EB]">
+          <p className="font-mono text-xs font-medium text-[#2C5F4F]">
             {analytics?.queueDate ?? ''} · IST Daily Operations
           </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#0F172A] sm:text-4xl">
+          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-[#141413] sm:text-4xl">
             Campus Operations & Analytics
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           {confirmReseed ? (
-            <div className="flex items-center gap-2 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-1.5 text-xs">
-              <span className="font-semibold text-[#9F1239]">Reset demo queues?</span>
+            <div className="flex items-center gap-2 rounded-full bg-[#FDF2F2] px-3.5 py-1.5 text-xs">
+              <span className="font-medium text-[#9E2B2B]">Reset demo queues?</span>
               <button
                 type="button"
                 onClick={() => setConfirmReseed(false)}
-                className="font-medium text-[#475569] hover:text-[#0F172A]"
+                className="font-medium text-[#6E6E68] hover:text-[#141413]"
               >
                 Cancel
               </button>
@@ -399,7 +396,7 @@ export function AdminDashboard() {
                 type="button"
                 disabled={reseeding}
                 onClick={handleReseed}
-                className="rounded-md bg-[#E11D48] px-2.5 py-1 font-semibold text-white hover:bg-[#BE123C]"
+                className="rounded-full bg-[#B83737] px-3 py-1 font-medium text-white hover:bg-[#9E2B2B]"
               >
                 {reseeding ? 'Resetting...' : 'Confirm'}
               </button>
@@ -408,7 +405,7 @@ export function AdminDashboard() {
             <button
               type="button"
               onClick={() => setConfirmReseed(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-4 py-2 text-xs font-medium text-[#141413] hover:bg-[#F2F2EE] transition-colors whitespace-nowrap"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Demo Data
@@ -418,7 +415,7 @@ export function AdminDashboard() {
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-4 py-2 text-xs font-medium text-[#141413] hover:bg-[#F2F2EE] transition-colors whitespace-nowrap"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign Out
@@ -426,52 +423,53 @@ export function AdminDashboard() {
         </div>
       </div>
 
-      {/* 4-Column KPI Strip */}
-      <section className="no-print mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-semibold text-[#64748B]">Served Today</p>
-          <p className="mt-2 font-mono text-3xl font-bold tabular-nums text-[#059669]">
+      {/* Serene Single 4-Column Hairline KPI Strip */}
+      <section className="cf-card no-print mt-1 grid grid-cols-2 divide-y divide-[#EFEFEA] rounded-2xl sm:divide-y-0 sm:divide-x lg:grid-cols-4">
+        <div className="p-5">
+          <p className="text-xs font-medium text-[#6E6E68]">Served Today</p>
+          <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-[#141413]">
             {kpis?.servedToday ?? 0}
           </p>
-          <p className="mt-1 text-xs tabular-nums text-[#64748B]">
+          <p className="mt-1 text-xs tabular-nums text-[#9A9A92]">
             of {kpis?.totalIssuedToday ?? 0} issued today
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-semibold text-[#64748B]">Currently Waiting</p>
-          <p className="mt-2 font-mono text-3xl font-bold tabular-nums text-[#2563EB]">
+        <div className="p-5">
+          <p className="text-xs font-medium text-[#2C5F4F]">Currently Waiting</p>
+          <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-[#2C5F4F]">
             {kpis?.waitingNow ?? 0}
           </p>
-          <p className="mt-1 text-xs tabular-nums text-[#64748B]">
+          <p className="mt-1 text-xs tabular-nums text-[#6E6E68]">
             {kpis?.activeNow ?? 0} active across desks
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-semibold text-[#64748B]">Avg Service Time</p>
-          <p className="mt-2 font-mono text-3xl font-bold tabular-nums text-[#0F172A]">
+        <div className="p-5">
+          <p className="text-xs font-medium text-[#6E6E68]">Avg Service Time</p>
+          <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-[#141413]">
             {formatDurationShort(kpis?.avgServiceSec ?? 0)}
           </p>
-          <p className="mt-1 text-xs text-[#64748B]">Rolling EMA across counters</p>
+          <p className="mt-1 text-xs text-[#9A9A92]">Rolling EMA across counters</p>
         </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
-          <p className="text-xs font-semibold text-[#64748B]">No-Show Rate</p>
-          <p className="mt-2 font-mono text-3xl font-bold tabular-nums text-[#D97706]">
+        <div className="p-5">
+          <p className="text-xs font-medium text-[#6E6E68]">No-Show Rate</p>
+          <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-[#141413]">
             {(kpis?.noShowRatePct ?? 0).toFixed(1)}%
           </p>
-          <p className="mt-1 text-xs text-[#64748B]">Skipped vs concluded tokens</p>
+          <p className="mt-1 text-xs text-[#9A9A92]">Skipped vs concluded tokens</p>
         </div>
       </section>
 
-      {/* Recharts Analytics Row */}
+      {/* Recharts Analytics Row (Architectural Charcoal, Deep Sage, Mist Sage) */}
       <section className="no-print mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Chart 1: Hourly Peak Traffic */}
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
+        <div className="cf-card rounded-3xl p-6">
           <div className="mb-4">
-            <h2 className="text-base font-bold text-[#0F172A]">Hourly Peak Traffic (IST)</h2>
-            <p className="text-xs text-[#64748B]">
+            <h2 className="font-display text-lg font-semibold text-[#141413]">
+              Hourly Peak Traffic (IST)
+            </h2>
+            <p className="text-xs text-[#6E6E68]">
               Tokens issued vs completed per hour across campus offices
             </p>
           </div>
@@ -481,42 +479,43 @@ export function AdminDashboard() {
                 data={analytics?.hourlyTraffic ?? []}
                 margin={{ top: 8, right: 12, left: -18, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#EFEFEA" vertical={false} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fill: '#64748B', fontSize: 11, fontFamily: 'JetBrains Mono' }}
-                  axisLine={{ stroke: '#E2E8F0' }}
+                  tick={{ fill: '#6E6E68', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  axisLine={{ stroke: '#E8E8E3' }}
                   tickLine={false}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fill: '#64748B', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  tick={{ fill: '#6E6E68', fontSize: 11, fontFamily: 'JetBrains Mono' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#E2E8F0',
-                    borderRadius: '10px',
+                    backgroundColor: '#141413',
+                    borderColor: '#141413',
+                    color: '#FFFFFF',
+                    borderRadius: '14px',
                     fontSize: '12px',
                   }}
+                  itemStyle={{ color: '#FFFFFF' }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="issued" name="Tokens Issued" fill="#0F172A" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="served" name="Served" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="issued" name="Tokens Issued" fill="#141413" radius={[6, 6, 6, 6]} />
+                <Bar dataKey="served" name="Served" fill="#2C5F4F" radius={[6, 6, 6, 6]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Chart 2: Service Volume & Avg Wait Comparison */}
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
+        <div className="cf-card rounded-3xl p-6">
           <div className="mb-4">
-            <h2 className="text-base font-bold text-[#0F172A]">
+            <h2 className="font-display text-lg font-semibold text-[#141413]">
               Service Volume & Avg Service Time
             </h2>
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-[#6E6E68]">
               Completed volume alongside rolling average duration (minutes)
             </p>
           </div>
@@ -526,35 +525,37 @@ export function AdminDashboard() {
                 data={analytics?.serviceBreakdown ?? []}
                 margin={{ top: 8, right: 12, left: -18, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#EFEFEA" vertical={false} />
                 <XAxis
                   dataKey="codePrefix"
-                  tick={{ fill: '#64748B', fontSize: 11, fontFamily: 'JetBrains Mono' }}
-                  axisLine={{ stroke: '#E2E8F0' }}
+                  tick={{ fill: '#6E6E68', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  axisLine={{ stroke: '#E8E8E3' }}
                   tickLine={false}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fill: '#64748B', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  tick={{ fill: '#6E6E68', fontSize: 11, fontFamily: 'JetBrains Mono' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#E2E8F0',
-                    borderRadius: '10px',
+                    backgroundColor: '#141413',
+                    borderColor: '#141413',
+                    color: '#FFFFFF',
+                    borderRadius: '14px',
                     fontSize: '12px',
                   }}
+                  itemStyle={{ color: '#FFFFFF' }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="served" name="Served Today" fill="#059669" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="waiting" name="Waiting Now" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="served" name="Served Today" fill="#141413" radius={[6, 6, 6, 6]} />
+                <Bar dataKey="waiting" name="Waiting Now" fill="#2C5F4F" radius={[6, 6, 6, 6]} />
                 <Bar
                   dataKey="avgWaitMin"
                   name="Avg Duration (min)"
-                  fill="#D97706"
-                  radius={[4, 4, 0, 0]}
+                  fill="#B7CBC3"
+                  radius={[6, 6, 6, 6]}
                 />
               </BarChart>
             </ResponsiveContainer>
@@ -563,16 +564,16 @@ export function AdminDashboard() {
       </section>
 
       {/* Management Tabs */}
-      <section className="no-print mt-8 rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs">
-        <div className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex w-fit items-center gap-1 rounded-xl bg-[#F1F5F9] p-1">
+      <section className="cf-card no-print mt-6 rounded-3xl p-6">
+        <div className="flex flex-col gap-4 border-b border-[#EFEFEA] pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex w-fit items-center gap-1 rounded-full bg-[#F2F2EE] p-1">
             <button
               type="button"
               onClick={() => setActiveTab('services')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 activeTab === 'services'
-                  ? 'bg-white text-[#0F172A] shadow-xs'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
+                  ? 'bg-[#141413] text-white'
+                  : 'text-[#6E6E68] hover:text-[#141413]'
               }`}
             >
               Services & QR Posters ({services.length})
@@ -580,10 +581,10 @@ export function AdminDashboard() {
             <button
               type="button"
               onClick={() => setActiveTab('counters')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 activeTab === 'counters'
-                  ? 'bg-white text-[#0F172A] shadow-xs'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
+                  ? 'bg-[#141413] text-white'
+                  : 'text-[#6E6E68] hover:text-[#141413]'
               }`}
             >
               Counters ({counters.length})
@@ -591,10 +592,10 @@ export function AdminDashboard() {
             <button
               type="button"
               onClick={() => setActiveTab('audit')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 activeTab === 'audit'
-                  ? 'bg-white text-[#0F172A] shadow-xs'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
+                  ? 'bg-[#141413] text-white'
+                  : 'text-[#6E6E68] hover:text-[#141413]'
               }`}
             >
               Recent Audit Log
@@ -605,7 +606,7 @@ export function AdminDashboard() {
             <button
               type="button"
               onClick={openCreateService}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#2C5F4F] px-4 py-2 text-xs font-medium text-white hover:bg-[#224B3E] transition-colors whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Service Desk
@@ -618,7 +619,7 @@ export function AdminDashboard() {
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-[#E2E8F0] text-xs font-semibold text-[#64748B]">
+                <tr className="border-b border-[#EFEFEA] text-xs font-medium text-[#6E6E68]">
                   <th className="py-3 pr-4">Service</th>
                   <th className="py-3 px-3">Prefix</th>
                   <th className="py-3 px-3">Schedule & Hours</th>
@@ -628,52 +629,50 @@ export function AdminDashboard() {
                   <th className="py-3 pl-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[#EFEFEA]">
                 {services.map((svc) => (
-                  <tr key={svc.id} className="hover:bg-[#F8FAFC]">
+                  <tr key={svc.id} className="hover:bg-[#F8F8F6]">
                     <td className="py-3.5 pr-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-semibold text-[#0F172A]">{svc.name}</p>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <p className="font-semibold text-[#141413]">{svc.name}</p>
                         <StatusPill status={svc.deskState} />
                         {!svc.isActive && (
-                          <span className="rounded-md border border-[#CBD5E1] bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#64748B]">
+                          <span className="font-mono text-[10px] font-medium text-[#9A9A92]">
                             HIDDEN
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 max-w-sm truncate text-xs text-[#64748B]">
+                      <p className="mt-0.5 max-w-sm truncate text-xs text-[#6E6E68]">
                         {svc.description || '—'}
                       </p>
                     </td>
-                    <td className="py-3.5 px-3 font-mono font-bold text-[#2563EB]">
+                    <td className="py-3.5 px-3 font-mono font-semibold text-[#2C5F4F]">
                       {svc.codePrefix}
                     </td>
                     <td className="py-3.5 px-3 text-xs">
-                      <p className="inline-flex items-center gap-1 font-mono font-medium text-[#0F172A]">
-                        <Clock className="h-3 w-3 text-[#64748B]" />
+                      <p className="inline-flex items-center gap-1 font-mono font-medium text-[#141413]">
+                        <Clock className="h-3 w-3 text-[#6E6E68]" />
                         {svc.openingHours}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-[#64748B]">
-                        Next: {svc.nextOpenLabel}
-                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#6E6E68]">Next: {svc.nextOpenLabel}</p>
                     </td>
                     <td className="py-3.5 px-3 text-right">
                       <p
-                        className={`font-mono text-sm font-bold tabular-nums ${
-                          svc.isQueueFull ? 'text-[#E11D48]' : 'text-[#0F172A]'
+                        className={`font-mono text-sm font-semibold tabular-nums ${
+                          svc.isQueueFull ? 'text-[#B83737]' : 'text-[#141413]'
                         }`}
                       >
                         {svc.activeCount} / {svc.maxQueueCapacity}
                       </p>
-                      <p className="font-mono text-[10px] tabular-nums text-[#64748B]">
+                      <p className="font-mono text-[10px] tabular-nums text-[#6E6E68]">
                         {svc.waitingCount} wait · {svc.inServiceCount} active
                       </p>
                     </td>
-                    <td className="py-3.5 px-3 text-right font-mono tabular-nums text-[#64748B]">
+                    <td className="py-3.5 px-3 text-right font-mono tabular-nums text-[#6E6E68]">
                       {formatDurationShort(svc.rollingAvgSec)}
                     </td>
                     <td className="py-3.5 px-3">
-                      <div className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-0.5">
+                      <div className="inline-flex items-center gap-1 rounded-full bg-[#F2F2EE] p-0.5">
                         {(['OPEN', 'PAUSED', 'CLOSED'] as CounterStatus[]).map((st) => {
                           const active = svc.deskState === st;
                           return (
@@ -682,14 +681,14 @@ export function AdminDashboard() {
                               type="button"
                               disabled={updatingStatusId === svc.id}
                               onClick={() => handleChangeServiceDeskState(svc, st)}
-                              className={`rounded-md px-2 py-1 font-mono text-[10px] font-bold transition-colors whitespace-nowrap ${
+                              className={`rounded-full px-2.5 py-1 font-mono text-[10px] font-medium transition-colors whitespace-nowrap ${
                                 active
                                   ? st === 'OPEN'
-                                    ? 'bg-[#059669] text-white shadow-xs'
+                                    ? 'bg-[#2C5F4F] text-white'
                                     : st === 'PAUSED'
-                                    ? 'bg-[#D97706] text-white shadow-xs'
-                                    : 'bg-[#E11D48] text-white shadow-xs'
-                                  : 'text-[#475569] hover:text-[#0F172A]'
+                                    ? 'bg-[#A66E1B] text-white'
+                                    : 'bg-[#B83737] text-white'
+                                  : 'text-[#6E6E68] hover:text-[#141413]'
                               }`}
                             >
                               {st}
@@ -703,23 +702,23 @@ export function AdminDashboard() {
                         <button
                           type="button"
                           onClick={() => handleToggleServiceActive(svc)}
-                          className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#475569] hover:border-[#0F172A] hover:text-[#0F172A] transition-colors whitespace-nowrap"
+                          className="rounded-full border border-[#E8E8E3] bg-white px-3 py-1.5 text-[11px] font-medium text-[#6E6E68] hover:border-[#141413] hover:text-[#141413] transition-colors whitespace-nowrap"
                         >
                           {svc.isActive ? 'Hide' : 'Show'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setPosterService(svc)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:border-[#2563EB] hover:text-[#2563EB] transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#EDF3F0] px-3 py-1.5 text-xs font-medium text-[#2C5F4F] hover:bg-[#DCEAE4] transition-colors whitespace-nowrap"
                         >
-                          <QrCode className="h-3.5 w-3.5 text-[#2563EB]" />
+                          <QrCode className="h-3.5 w-3.5" />
                           QR Poster
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditService(svc)}
                           aria-label={`Edit ${svc.name}`}
-                          className="rounded-lg border border-[#E2E8F0] bg-white p-1.5 text-[#64748B] hover:border-[#0F172A] hover:text-[#0F172A]"
+                          className="rounded-full border border-[#E8E8E3] bg-white p-1.5 text-[#6E6E68] hover:border-[#141413] hover:text-[#141413]"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -737,27 +736,27 @@ export function AdminDashboard() {
           <div className="mt-5 space-y-6">
             <form
               onSubmit={handleCreateCounter}
-              className="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-12 sm:items-end"
+              className="grid grid-cols-1 gap-3 rounded-2xl border border-[#EFEFEA] bg-[#F8F8F6] p-4 sm:grid-cols-12 sm:items-end"
             >
               <div className="sm:col-span-4">
-                <label className="block text-xs font-semibold text-[#0F172A]">Counter Name</label>
+                <label className="block text-xs font-medium text-[#141413]">Counter Name</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g., Counter 5"
                   value={newCounterName}
                   onChange={(e) => setNewCounterName(e.target.value)}
-                  className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-white px-3 text-sm text-[#141413] focus:border-[#2C5F4F] focus:outline-none"
                 />
               </div>
               <div className="sm:col-span-4">
-                <label className="block text-xs font-semibold text-[#0F172A]">
+                <label className="block text-xs font-medium text-[#141413]">
                   Assigned Service
                 </label>
                 <select
                   value={newCounterServiceId}
                   onChange={(e) => setNewCounterServiceId(e.target.value)}
-                  className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-white px-3 text-sm text-[#141413] focus:border-[#2C5F4F] focus:outline-none"
                 >
                   {services.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -767,11 +766,11 @@ export function AdminDashboard() {
                 </select>
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#0F172A]">Initial Status</label>
+                <label className="block text-xs font-medium text-[#141413]">Initial Status</label>
                 <select
                   value={newCounterStatus}
                   onChange={(e) => setNewCounterStatus(e.target.value as CounterStatus)}
-                  className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-white px-3 text-sm text-[#141413] focus:border-[#2C5F4F] focus:outline-none"
                 >
                   <option value="OPEN">OPEN</option>
                   <option value="PAUSED">PAUSED</option>
@@ -782,7 +781,7 @@ export function AdminDashboard() {
                 <button
                   type="submit"
                   disabled={counterSubmitting}
-                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-4 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors whitespace-nowrap"
+                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[#141413] px-4 text-xs font-medium text-white hover:bg-[#2C5F4F] disabled:opacity-60 transition-colors whitespace-nowrap"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add Counter
@@ -793,7 +792,7 @@ export function AdminDashboard() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] text-xs font-semibold text-[#64748B]">
+                  <tr className="border-b border-[#EFEFEA] text-xs font-medium text-[#6E6E68]">
                     <th className="py-3 pr-4">Counter</th>
                     <th className="py-3 px-3">Assigned Desk</th>
                     <th className="py-3 px-3">Operator</th>
@@ -802,26 +801,26 @@ export function AdminDashboard() {
                     <th className="py-3 pl-4 text-right">Remove</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[#EFEFEA]">
                   {counters.map((cnt) => (
-                    <tr key={cnt.id} className="hover:bg-[#F8FAFC]">
-                      <td className="py-3.5 pr-4 font-semibold text-[#0F172A]">{cnt.name}</td>
-                      <td className="py-3.5 px-3 text-[#475569]">
+                    <tr key={cnt.id} className="hover:bg-[#F8F8F6]">
+                      <td className="py-3.5 pr-4 font-semibold text-[#141413]">{cnt.name}</td>
+                      <td className="py-3.5 px-3 text-[#6E6E68]">
                         <div>
-                          <span className="mr-1.5 font-mono text-xs font-bold text-[#2563EB]">
+                          <span className="mr-1.5 font-mono text-xs font-semibold text-[#2C5F4F]">
                             {cnt.serviceCodePrefix}
                           </span>
                           {cnt.serviceName}
                         </div>
-                        <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#64748B]">
+                        <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#6E6E68]">
                           {cnt.activeCount}/{cnt.maxQueueCapacity} active ({cnt.waitingCount} wait)
                         </p>
                       </td>
-                      <td className="py-3.5 px-3 text-xs text-[#64748B]">
+                      <td className="py-3.5 px-3 text-xs text-[#6E6E68]">
                         {cnt.currentStaffName ?? 'Unassigned'}
                       </td>
                       <td className="py-3.5 px-3">
-                        <div className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-0.5">
+                        <div className="inline-flex items-center gap-1 rounded-full bg-[#F2F2EE] p-0.5">
                           {(['OPEN', 'PAUSED', 'CLOSED'] as CounterStatus[]).map((st) => {
                             const active = cnt.status === st;
                             return (
@@ -830,14 +829,14 @@ export function AdminDashboard() {
                                 type="button"
                                 disabled={updatingStatusId === cnt.id}
                                 onClick={() => handleChangeCounterStatus(cnt, st)}
-                                className={`rounded-md px-2 py-1 font-mono text-[10px] font-bold transition-colors whitespace-nowrap ${
+                                className={`rounded-full px-2.5 py-1 font-mono text-[10px] font-medium transition-colors whitespace-nowrap ${
                                   active
                                     ? st === 'OPEN'
-                                      ? 'bg-[#059669] text-white shadow-xs'
+                                      ? 'bg-[#2C5F4F] text-white'
                                       : st === 'PAUSED'
-                                      ? 'bg-[#D97706] text-white shadow-xs'
-                                      : 'bg-[#E11D48] text-white shadow-xs'
-                                    : 'text-[#475569] hover:text-[#0F172A]'
+                                      ? 'bg-[#A66E1B] text-white'
+                                      : 'bg-[#B83737] text-white'
+                                    : 'text-[#6E6E68] hover:text-[#141413]'
                                 }`}
                               >
                                 {st}
@@ -846,7 +845,7 @@ export function AdminDashboard() {
                           })}
                         </div>
                       </td>
-                      <td className="py-3.5 px-3 font-mono text-xs font-bold tabular-nums text-[#0F172A]">
+                      <td className="py-3.5 px-3 font-mono text-xs font-semibold tabular-nums text-[#141413]">
                         {cnt.currentToken ? cnt.currentToken.tokenCode : '—'}
                       </td>
                       <td className="py-3.5 pl-4 text-right">
@@ -854,7 +853,7 @@ export function AdminDashboard() {
                           type="button"
                           onClick={() => handleDeleteCounter(cnt)}
                           aria-label={`Delete ${cnt.name}`}
-                          className="rounded-lg border border-[#E2E8F0] bg-white p-1.5 text-[#64748B] hover:border-[#E11D48] hover:text-[#E11D48] transition-colors"
+                          className="rounded-full border border-[#E8E8E3] bg-white p-1.5 text-[#6E6E68] hover:border-[#B83737] hover:text-[#B83737] transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -872,7 +871,7 @@ export function AdminDashboard() {
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E2E8F0] font-semibold text-[#64748B]">
+                <tr className="border-b border-[#EFEFEA] font-medium text-[#6E6E68]">
                   <th className="py-2.5 pr-4">Time (IST)</th>
                   <th className="py-2.5 px-3">Token</th>
                   <th className="py-2.5 px-3">Service</th>
@@ -880,20 +879,20 @@ export function AdminDashboard() {
                   <th className="py-2.5 pl-3">Actor</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[#EFEFEA]">
                 {(analytics?.recentEvents ?? []).map((ev) => (
-                  <tr key={ev.id} className="hover:bg-[#F8FAFC]">
-                    <td className="py-2.5 pr-4 font-mono tabular-nums text-[#64748B]">
+                  <tr key={ev.id} className="hover:bg-[#F8F8F6]">
+                    <td className="py-2.5 pr-4 font-mono tabular-nums text-[#6E6E68]">
                       {formatIstTimeShort(ev.createdAt)}
                     </td>
-                    <td className="py-2.5 px-3 font-mono font-bold tabular-nums text-[#0F172A]">
+                    <td className="py-2.5 px-3 font-mono font-semibold tabular-nums text-[#141413]">
                       {ev.tokenCode}
                     </td>
-                    <td className="py-2.5 px-3 text-[#0F172A]">{ev.serviceName}</td>
-                    <td className="py-2.5 px-3 font-mono font-semibold text-[#2563EB]">
+                    <td className="py-2.5 px-3 text-[#141413]">{ev.serviceName}</td>
+                    <td className="py-2.5 px-3 font-mono font-medium text-[#2C5F4F]">
                       {ev.action}
                     </td>
-                    <td className="py-2.5 pl-3 text-[#64748B]">{ev.actorName}</td>
+                    <td className="py-2.5 pl-3 text-[#6E6E68]">{ev.actorName}</td>
                   </tr>
                 ))}
               </tbody>
@@ -907,17 +906,17 @@ export function AdminDashboard() {
         <div
           role="dialog"
           aria-modal="true"
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/55 backdrop-blur-xs p-4"
         >
-          <div className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl">
+          <div className="w-full max-w-md rounded-3xl border border-[#E8E8E3] bg-white p-6 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-[#0F172A]">
+              <h2 className="font-display text-xl font-semibold text-[#141413]">
                 {editingService ? `Edit ${editingService.name}` : 'Create Campus Service'}
               </h2>
               <button
                 type="button"
                 onClick={() => setServiceModalOpen(false)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9]"
+                className="rounded-full p-1 text-[#6E6E68] hover:bg-[#F2F2EE]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -925,20 +924,20 @@ export function AdminDashboard() {
 
             <form onSubmit={handleSaveService} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#0F172A]">Service Name</label>
+                <label className="block text-xs font-medium text-[#141413]">Service Name</label>
                 <input
                   type="text"
                   required
                   value={svcName}
                   onChange={(e) => setSvcName(e.target.value)}
                   placeholder="e.g., Examination Cell"
-                  className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                  className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3 text-sm text-[#141413] focus:border-[#2C5F4F] focus:bg-white focus:outline-none"
                 />
               </div>
 
               {!editingService && (
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F172A]">
+                  <label className="block text-xs font-medium text-[#141413]">
                     Token Code Prefix (2–5 chars)
                   </label>
                   <input
@@ -949,25 +948,25 @@ export function AdminDashboard() {
                     value={svcPrefix}
                     onChange={(e) => setSvcPrefix(e.target.value.toUpperCase())}
                     placeholder="e.g., EXM"
-                    className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 font-mono text-sm uppercase text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                    className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3 font-mono text-sm uppercase text-[#141413] focus:border-[#2C5F4F] focus:bg-white focus:outline-none"
                   />
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-[#0F172A]">Description</label>
+                <label className="block text-xs font-medium text-[#141413]">Description</label>
                 <textarea
                   rows={2}
                   value={svcDesc}
                   onChange={(e) => setSvcDesc(e.target.value)}
                   placeholder="Brief summary shown on student check-in cards"
-                  className="mt-1 block w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                  className="mt-1 block w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] p-3 text-sm text-[#141413] focus:border-[#2C5F4F] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F172A]">
+                  <label className="block text-xs font-medium text-[#141413]">
                     Operating Hours
                   </label>
                   <input
@@ -976,12 +975,12 @@ export function AdminDashboard() {
                     value={svcOpeningHours}
                     onChange={(e) => setSvcOpeningHours(e.target.value)}
                     placeholder="09:30 AM – 04:30 PM"
-                    className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                    className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3 text-xs text-[#141413] focus:border-[#2C5F4F] focus:bg-white focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F172A]">
+                  <label className="block text-xs font-medium text-[#141413]">
                     Next Opening / Resume
                   </label>
                   <input
@@ -990,14 +989,14 @@ export function AdminDashboard() {
                     value={svcNextOpenLabel}
                     onChange={(e) => setSvcNextOpenLabel(e.target.value)}
                     placeholder="Tomorrow 09:30 AM IST"
-                    className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                    className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3 text-xs text-[#141413] focus:border-[#2C5F4F] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F172A]">
+                  <label className="block text-xs font-medium text-[#141413]">
                     Avg Service Time (sec)
                   </label>
                   <input
@@ -1007,12 +1006,12 @@ export function AdminDashboard() {
                     required
                     value={svcDefaultSec}
                     onChange={(e) => setSvcDefaultSec(Number(e.target.value))}
-                    className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 font-mono text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                    className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3 font-mono text-sm text-[#141413] focus:border-[#2C5F4F] focus:bg-white focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F172A]">
+                  <label className="block text-xs font-medium text-[#141413]">
                     Max Queue Capacity (1–999)
                   </label>
                   <input
@@ -1022,7 +1021,7 @@ export function AdminDashboard() {
                     required
                     value={svcMaxCapacity}
                     onChange={(e) => setSvcMaxCapacity(Number(e.target.value))}
-                    className="mt-1 block h-10 w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 font-mono text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none"
+                    className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3 font-mono text-sm text-[#141413] focus:border-[#2C5F4F] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -1031,14 +1030,14 @@ export function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setServiceModalOpen(false)}
-                  className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                  className="rounded-full border border-[#E8E8E3] px-4 py-2 text-xs font-medium text-[#141413] hover:bg-[#F2F2EE]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={svcSubmitting}
-                  className="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+                  className="rounded-full bg-[#141413] px-4 py-2 text-xs font-medium text-white hover:bg-[#2C5F4F] disabled:opacity-60"
                 >
                   {svcSubmitting ? 'Saving...' : editingService ? 'Save Changes' : 'Create Service'}
                 </button>
@@ -1048,7 +1047,6 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Printable QR Poster Modal */}
       <QRPosterModal service={posterService} onClose={() => setPosterService(null)} />
     </Layout>
   );

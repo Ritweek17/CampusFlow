@@ -1,0 +1,56 @@
+{
+  "voice": "af_heart",
+  "model": "onnx-community/Kokoro-82M-v1.0-ONNX",
+  "totalDurationSec": 34,
+  "clips": [
+    {
+      "id": "01-hook",
+      "startSec": 0.35,
+      "durationSec": 2.279792,
+      "endSec": 2.63,
+      "speed": 0.95
+    },
+    {
+      "id": "02-portal-qr",
+      "startSec": 4.48,
+      "durationSec": 3.716917,
+      "endSec": 8.197,
+      "speed": 0.98
+    },
+    {
+      "id": "03-digital-pass",
+      "startSec": 9.75,
+      "durationSec": 4.331667,
+      "endSec": 14.082,
+      "speed": 0.98
+    },
+    {
+      "id": "04-staff-desk",
+      "startSec": 14.98,
+      "durationSec": 3.619625,
+      "endSec": 18.6,
+      "speed": 0.98
+    },
+    {
+      "id": "05-lobby-display",
+      "startSec": 19.72,
+      "durationSec": 4.063292,
+      "endSec": 23.783,
+      "speed": 0.98
+    },
+    {
+      "id": "06-admin-analytics",
+      "startSec": 24.98,
+      "durationSec": 4.474333,
+      "endSec": 29.454,
+      "speed": 0.98
+    },
+    {
+      "id": "07-outro",
+      "startSec": 30.28,
+      "durationSec": 3.346042,
+      "endSec": 33.626,
+      "speed": 0.97
+    }
+  ]
+}

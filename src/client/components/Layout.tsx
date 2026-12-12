@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { ArrowUpRight } from 'lucide-react';
 
 interface LayoutProps {
   children: React.ReactNode;
   maxWidthClass?: string;
 }
 
-export function Layout({ children, maxWidthClass = 'max-w-6xl' }: LayoutProps) {
+export function Layout({ children, maxWidthClass = 'max-w-5xl' }: LayoutProps) {
   const location = useLocation();
 
   const isActive = (path: string) => {
@@ -14,116 +15,88 @@ export function Layout({ children, maxWidthClass = 'max-w-6xl' }: LayoutProps) {
     return location.pathname.startsWith(path);
   };
 
+  const navItems = [
+    { to: '/', label: 'Portal', shortLabel: 'Portal' },
+    { to: '/display', label: 'Display', shortLabel: 'Display' },
+    { to: '/staff', label: 'Staff', shortLabel: 'Staff' },
+    { to: '/admin', label: 'Admin', shortLabel: 'Admin' },
+    { to: '/reel', label: 'Reel', shortLabel: 'Reel' },
+  ];
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
-      {/* Crisp 3-Zone Modern Navigation Bar */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md">
+    <div className="min-h-screen flex flex-col bg-[#F8F8F6] text-[#141413]">
+      {/* Quiet Architectural Top Navigation Bar */}
+      <header className="no-print sticky top-0 z-30 border-b border-[#E8E8E3]/80 bg-[#F8F8F6]/90 backdrop-blur-md">
         <div
-          className={`mx-auto flex h-16 w-full ${maxWidthClass} items-center justify-between gap-8 px-4 sm:px-6`}
+          className={`mx-auto flex h-16 w-full ${maxWidthClass} items-center justify-between gap-6 px-4 sm:px-6`}
         >
-          {/* Zone 1: Brand Wordmark */}
+          {/* Brand Wordmark */}
           <Link
             to="/"
-            className="text-xl font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 hover:text-[#2563EB] transition-colors"
+            className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2C5F4F]"
           >
-            Campus<span className="text-[#2563EB]">Flow</span>
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#141413]"
+            >
+              <span className="h-2.5 w-2.5 rounded-full border-2 border-white" />
+            </span>
+            <span className="font-display text-lg font-semibold tracking-tight text-[#141413]">
+              campus<span className="font-normal text-[#6E6E68]">flow</span>
+            </span>
           </Link>
 
-          {/* Zone 2: Clean Single-Line Nav Links */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#475569]"
-          >
-            <Link
-              to="/"
-              className={`whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 ${
-                isActive('/')
-                  ? 'border-[#2563EB] text-[#0F172A] font-semibold'
-                  : 'border-transparent hover:text-[#0F172A]'
-              }`}
-            >
-              Campus Portal
-            </Link>
-            <Link
-              to="/display"
-              className={`whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 ${
-                isActive('/display')
-                  ? 'border-[#2563EB] text-[#0F172A] font-semibold'
-                  : 'border-transparent hover:text-[#0F172A]'
-              }`}
-            >
-              Display Board
-            </Link>
-            <Link
-              to="/staff"
-              className={`whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 ${
-                isActive('/staff')
-                  ? 'border-[#2563EB] text-[#0F172A] font-semibold'
-                  : 'border-transparent hover:text-[#0F172A]'
-              }`}
-            >
-              Staff Portal
-            </Link>
-            <Link
-              to="/admin"
-              className={`whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 ${
-                isActive('/admin')
-                  ? 'border-[#2563EB] text-[#0F172A] font-semibold'
-                  : 'border-transparent hover:text-[#0F172A]'
-              }`}
-            >
-              Admin
-            </Link>
+          {/* Minimal Centered Nav Track */}
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
+            {navItems.map((item) => {
+              const active = isActive(item.to);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`rounded-full px-3.5 py-1.5 text-[13px] whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'bg-[#141413] font-medium text-white'
+                      : 'text-[#6E6E68] hover:bg-[#EFEFEA] hover:text-[#141413]'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
 
-          {/* Zone 3: Single Primary Action */}
+          {/* Single Quiet Primary Action */}
           <div className="flex items-center shrink-0">
             <Link
               to="/scan"
-              className="inline-flex items-center justify-center rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white shadow-xs whitespace-nowrap shrink-0 hover:bg-[#1D4ED8] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#2C5F4F] px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#224B3E] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2C5F4F]"
             >
-              Get Token
+              <span>Get Token</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
 
-        {/* Mobile compact nav strip */}
+        {/* Mobile Nav */}
         <nav
           aria-label="Mobile navigation"
-          className="flex md:hidden items-center justify-around border-t border-[#E2E8F0] bg-white px-2 py-2 text-xs font-medium text-[#475569]"
+          className="flex md:hidden items-center justify-around border-t border-[#E8E8E3] bg-[#F8F8F6] px-2 py-2 text-xs text-[#6E6E68]"
         >
-          <Link
-            to="/"
-            className={`px-2 py-1 whitespace-nowrap ${
-              isActive('/') ? 'text-[#2563EB] font-semibold' : ''
-            }`}
-          >
-            Portal
-          </Link>
-          <Link
-            to="/display"
-            className={`px-2 py-1 whitespace-nowrap ${
-              isActive('/display') ? 'text-[#2563EB] font-semibold' : ''
-            }`}
-          >
-            Display
-          </Link>
-          <Link
-            to="/staff"
-            className={`px-2 py-1 whitespace-nowrap ${
-              isActive('/staff') ? 'text-[#2563EB] font-semibold' : ''
-            }`}
-          >
-            Staff Desk
-          </Link>
-          <Link
-            to="/admin"
-            className={`px-2 py-1 whitespace-nowrap ${
-              isActive('/admin') ? 'text-[#2563EB] font-semibold' : ''
-            }`}
-          >
-            Admin
-          </Link>
+          {navItems.map((item) => {
+            const active = isActive(item.to);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`rounded-full px-3 py-1 whitespace-nowrap transition-colors ${
+                  active ? 'bg-[#141413] font-medium text-white' : 'hover:text-[#141413]'
+                }`}
+              >
+                {item.shortLabel}
+              </Link>
+            );
+          })}
         </nav>
       </header>
 
@@ -131,22 +104,29 @@ export function Layout({ children, maxWidthClass = 'max-w-6xl' }: LayoutProps) {
         {children}
       </main>
 
-      <footer className="no-print border-t border-[#E2E8F0] bg-white">
+      <footer className="no-print border-t border-[#E8E8E3]">
         <div
-          className={`mx-auto flex w-full ${maxWidthClass} flex-col gap-2 px-4 py-5 text-xs text-[#475569] sm:flex-row sm:items-center sm:justify-between sm:px-6`}
+          className={`mx-auto flex w-full ${maxWidthClass} flex-col gap-2 px-4 py-6 text-xs text-[#6E6E68] sm:flex-row sm:items-center sm:justify-between sm:px-6`}
         >
-          <span>CampusFlow · Digital Campus Queue System</span>
+          <div className="flex items-center gap-2">
+            <span className="font-display font-semibold text-[#141413]">campusflow</span>
+            <span aria-hidden="true" className="text-[#D4D4CD]">
+              ·
+            </span>
+            <span>Digital Campus Queue System</span>
+          </div>
           <div className="flex items-center gap-4">
-            <Link to="/display" className="hover:text-[#2563EB] transition-colors">
-              Lobby TV Board
+            <Link to="/display" className="hover:text-[#141413] transition-colors">
+              Lobby Display
             </Link>
-            <span aria-hidden="true">·</span>
-            <Link to="/staff" className="hover:text-[#2563EB] transition-colors">
-              Counter Desk
+            <Link to="/staff" className="hover:text-[#141413] transition-colors">
+              Staff Desk
             </Link>
-            <span aria-hidden="true">·</span>
-            <Link to="/admin" className="hover:text-[#2563EB] transition-colors">
-              Admin Analytics
+            <Link to="/admin" className="hover:text-[#141413] transition-colors">
+              Admin
+            </Link>
+            <Link to="/reel" className="hover:text-[#141413] transition-colors">
+              Launch Reel
             </Link>
           </div>
         </div>

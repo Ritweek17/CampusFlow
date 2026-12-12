@@ -73,6 +73,15 @@ async function startServer() {
     honoListener(req, res);
   });
 
+  // Serve rendered launch reel assets with byte-range streaming in both dev and prod
+  app.use(
+    '/brag',
+    express.static(path.resolve(rootDir, 'public', 'brag'), {
+      acceptRanges: true,
+      maxAge: '5m',
+    })
+  );
+
   const server = http.createServer(app);
 
   // Attach WebSocket upgrade handler strictly for /ws

@@ -47,16 +47,18 @@ export function StaffLoginCard({
 
   return (
     <div className="mx-auto max-w-md">
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs sm:p-8">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
-          <Lock className="h-5 w-5" />
+      <div className="cf-card rounded-3xl p-7 sm:p-8">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F2F2EE] text-[#141413]">
+          <Lock className="h-4 w-4" />
         </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#0F172A]">{title}</h1>
-        <p className="mt-1.5 text-sm text-[#475569]">{subtitle}</p>
+        <h1 className="mt-5 font-display text-2xl font-semibold tracking-tight text-[#141413]">
+          {title}
+        </h1>
+        <p className="mt-1.5 text-sm text-[#6E6E68]">{subtitle}</p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="login-email" className="block text-xs font-semibold text-[#0F172A]">
+            <label htmlFor="login-email" className="block text-xs font-medium text-[#141413]">
               Campus Email
             </label>
             <input
@@ -67,12 +69,12 @@ export function StaffLoginCard({
               placeholder="staff1@campus.edu"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2 text-sm text-[#141413] focus:border-[#141413] focus:bg-white focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="login-password" className="block text-xs font-semibold text-[#0F172A]">
+            <label htmlFor="login-password" className="block text-xs font-medium text-[#141413]">
               Password
             </label>
             <input
@@ -83,12 +85,12 @@ export function StaffLoginCard({
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2 text-sm text-[#141413] focus:border-[#141413] focus:bg-white focus:outline-none"
             />
           </div>
 
           {error && (
-            <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs font-medium text-[#BE123C]">
+            <div className="rounded-xl bg-[#FDF2F2] px-3.5 py-2.5 text-xs font-medium text-[#9E2B2B]">
               {error}
             </div>
           )}
@@ -96,40 +98,39 @@ export function StaffLoginCard({
           <button
             type="submit"
             disabled={loading}
-            className="flex min-h-[46px] w-full items-center justify-center rounded-lg bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors"
+            className="flex min-h-[46px] w-full items-center justify-center rounded-full bg-[#141413] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#2C5F4F] disabled:opacity-60 transition-colors"
           >
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
       </div>
 
-      {/* Quick Demo Credentials Card */}
-      <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-white p-4 text-xs text-[#475569]">
-        <p className="font-semibold text-[#0F172A]">Demo Accounts (Click to autofill)</p>
-        <div className="mt-2.5 space-y-2">
+      <div className="cf-card mt-4 rounded-2xl p-5 text-xs text-[#6E6E68]">
+        <p className="font-medium text-[#141413]">Demo Accounts · Click to autofill</p>
+        <div className="mt-3 space-y-1.5">
           <button
             type="button"
             onClick={() => quickFill('admin@campus.edu', 'Admin@123')}
-            className="flex w-full items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left hover:border-[#2563EB] hover:bg-[#EFF6FF] transition-colors"
+            className="flex w-full items-center justify-between rounded-xl bg-[#F8F8F6] px-3.5 py-2.5 text-left hover:bg-[#EDF3F0] transition-colors"
           >
-            <span className="font-semibold text-[#0F172A]">Admin · Dr. Meera Deshmukh</span>
-            <span className="font-mono text-[11px] text-[#2563EB]">admin@campus.edu / Admin@123</span>
+            <span className="font-medium text-[#141413]">Admin · Dr. Meera Deshmukh</span>
+            <span className="font-mono text-[11px] text-[#2C5F4F]">admin@campus.edu</span>
           </button>
           <button
             type="button"
             onClick={() => quickFill('staff1@campus.edu', 'Staff@123')}
-            className="flex w-full items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left hover:border-[#2563EB] hover:bg-[#EFF6FF] transition-colors"
+            className="flex w-full items-center justify-between rounded-xl bg-[#F8F8F6] px-3.5 py-2.5 text-left hover:bg-[#EDF3F0] transition-colors"
           >
-            <span className="font-semibold text-[#0F172A]">Staff 1 · Rohan Kulkarni</span>
-            <span className="font-mono text-[11px] text-[#475569]">staff1@campus.edu / Staff@123</span>
+            <span className="font-medium text-[#141413]">Staff 1 · Rohan Kulkarni</span>
+            <span className="font-mono text-[11px] text-[#6E6E68]">staff1@campus.edu</span>
           </button>
           <button
             type="button"
             onClick={() => quickFill('staff2@campus.edu', 'Staff@123')}
-            className="flex w-full items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left hover:border-[#2563EB] hover:bg-[#EFF6FF] transition-colors"
+            className="flex w-full items-center justify-between rounded-xl bg-[#F8F8F6] px-3.5 py-2.5 text-left hover:bg-[#EDF3F0] transition-colors"
           >
-            <span className="font-semibold text-[#0F172A]">Staff 2 · Ananya Nair</span>
-            <span className="font-mono text-[11px] text-[#475569]">staff2@campus.edu / Staff@123</span>
+            <span className="font-medium text-[#141413]">Staff 2 · Ananya Nair</span>
+            <span className="font-mono text-[11px] text-[#6E6E68]">staff2@campus.edu</span>
           </button>
         </div>
       </div>

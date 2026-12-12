@@ -16,11 +16,14 @@ const DisplayBoard = lazy(() =>
 const AdminDashboard = lazy(() =>
   import('./client/pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
 );
+const LaunchReel = lazy(() =>
+  import('./client/pages/LaunchReel').then((m) => ({ default: m.LaunchReel }))
+);
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#CBD5E1] border-t-[#2563EB]" />
+    <div className="flex min-h-screen items-center justify-center bg-[#F8F8F6] p-6">
+      <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#E8E8E3] border-t-[#141413]" />
     </div>
   );
 }
@@ -38,6 +41,7 @@ export default function App() {
             <Route path="/staff" element={<StaffDesk />} />
             <Route path="/display" element={<DisplayBoard />} />
             <Route path="/admin" element={<AdminDashboard />} />
+            <Route path="/reel" element={<LaunchReel />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

@@ -1,36 +1,37 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Outfit", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #F8FAFC;
+  /* Quiet Minimalist Warm Alabaster, Charcoal & Deep Sage Palette */
+  --color-canvas: #F8F8F6;
   --color-surface: #FFFFFF;
-  --color-subtle: #F1F5F9;
-  --color-hairline: #E2E8F0;
-  --color-ink: #0F172A;
-  --color-ink-muted: #475569;
-  --color-brand: #2563EB;
-  --color-brand-hover: #1D4ED8;
-  --color-emerald-live: #059669;
-  --color-amber-pause: #D97706;
-  --color-rose-closed: #E11D48;
-  --color-navy-board: #0B1120;
+  --color-subtle: #F2F2EE;
+  --color-hairline: #E8E8E3;
+  --color-ink: #141413;
+  --color-ink-muted: #6E6E68;
+
+  --color-charcoal: #141413;
+  --color-charcoal-hover: #2C2C2A;
+  --color-sage: #2C5F4F;
+  --color-sage-hover: #224B3E;
+  --color-sage-soft: #EDF3F0;
+  --color-amber: #A66E1B;
+  --color-crimson: #B83737;
 }
 
 :root {
-  --cf-canvas: #F8FAFC;
+  --cf-canvas: #F8F8F6;
   --cf-surface: #FFFFFF;
-  --cf-subtle: #F1F5F9;
-  --cf-border: #E2E8F0;
-  --cf-ink: #0F172A;
-  --cf-muted: #475569;
-  --cf-brand: #2563EB;
-  --cf-emerald: #059669;
-  --cf-amber: #D97706;
-  --cf-rose: #E11D48;
-  --cf-navy: #0B1120;
+  --cf-subtle: #F2F2EE;
+  --cf-border: #E8E8E3;
+  --cf-ink: #141413;
+  --cf-muted: #6E6E68;
+  --cf-sage: #2C5F4F;
+  --cf-amber: #A66E1B;
+  --cf-crimson: #B83737;
 }
 
 @layer base {
@@ -40,9 +41,13 @@
     color: var(--cf-ink);
   }
 
-  h1, .font-editorial {
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
     text-wrap: balance;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
   }
 
   button:not(:disabled),
@@ -55,26 +60,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Whisper-quiet architectural surface — crisp 1px hairline, near-invisible elevation */
+.cf-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E8E8E3;
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.025);
+}
+
 @keyframes call-flash {
   0% {
-    background-color: #2563EB;
-    border-color: #60A5FA;
-    transform: scale(1.018);
+    background-color: #2C5F4F;
+    border-color: #76B39D;
+    transform: scale(1.012);
   }
-  40% {
-    background-color: #172554;
-    border-color: #3B82F6;
-    transform: scale(1.006);
+  45% {
+    background-color: #22443A;
+    border-color: #4D8C77;
+    transform: scale(1.004);
   }
   100% {
-    background-color: #151F32;
-    border-color: #24324B;
+    background-color: #1C1C1A;
+    border-color: #2C2C29;
     transform: scale(1);
   }
 }
 
 .animate-call-flash {
-  animation: call-flash 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: call-flash 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -92,7 +104,7 @@
 
   body {
     background: #FFFFFF !important;
-    color: #0F172A !important;
+    color: #141413 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -109,7 +121,7 @@
     min-height: 250mm !important;
     margin: 0 !important;
     padding: 20mm !important;
-    border: 2px solid #0F172A !important;
+    border: 2px solid #141413 !important;
     box-shadow: none !important;
     background: #FFFFFF !important;
   }

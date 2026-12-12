@@ -29,12 +29,6 @@ interface CounterCardOption {
   nowServingStatus: string | null;
 }
 
-/**
- * Mobile-first QR Scan Landing Hub (`/scan`).
- * Uses the exact same live Display Snapshot as the TV Display Board so counter names,
- * Now Serving tokens, active/waiting counts, and statuses are 100% synced.
- * Tapping any counter opens an immediate booking sheet right in view.
- */
 export function ScanHub() {
   const navigate = useNavigate();
   const { pushToast } = useToast();
@@ -90,7 +84,6 @@ export function ScanHub() {
     onPollFallback: fetchLiveBoard,
   });
 
-  // Build unified list of live counters + any active service that has no counter yet
   const options: CounterCardOption[] = useMemo(() => {
     if (!snapshot) return [];
     const serviceById = new Map(snapshot.services.map((s) => [s.id, s]));
@@ -125,7 +118,6 @@ export function ScanHub() {
     return list;
   }, [snapshot]);
 
-  // Keep active modal's service stats fresh when live updates arrive
   const liveBookingOption = useMemo(() => {
     if (!bookingOption) return null;
     return options.find((o) => o.key === bookingOption.key) ?? bookingOption;
@@ -180,46 +172,51 @@ export function ScanHub() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] px-4 py-6 text-[#0F172A] sm:px-6 sm:py-10">
+    <div className="min-h-screen bg-[#F8F8F6] px-4 py-6 text-[#141413] sm:px-6 sm:py-8">
       <div className="mx-auto w-full max-w-xl">
-        {/* Compact Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
-          <Link to="/" className="text-xl font-bold tracking-tight text-[#0F172A]">
-            Campus<span className="text-[#2563EB]">Flow</span>
+        {/* Quiet Minimal Header */}
+        <header className="flex items-center justify-between gap-3 border-b border-[#E8E8E3] pb-4">
+          <Link to="/" className="inline-flex items-center gap-2 font-display text-lg font-semibold">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#141413] text-white">
+              <span className="h-2.5 w-2.5 rounded-full border-2 border-white" />
+            </span>
+            <span>
+              campus<span className="font-normal text-[#6E6E68]">flow</span>
+            </span>
           </Link>
-          <div className="flex items-center gap-2">
+
+          <div className="flex items-center gap-3 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-[#6E6E68]">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  socketState === 'connected' ? 'bg-[#2C5F4F]' : 'bg-[#A66E1B]'
+                }`}
+              />
+              Live Sync
+            </span>
             <Link
               to="/display"
-              className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#475569] hover:border-[#2563EB] hover:text-[#2563EB] transition-colors"
+              className="inline-flex items-center gap-1 rounded-full border border-[#E8E8E3] bg-white px-3 py-1 font-medium text-[#141413] hover:border-[#141413] transition-colors"
             >
               <Monitor className="h-3 w-3" />
               Display
             </Link>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-[#475569]">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  socketState === 'connected' ? 'bg-[#059669]' : 'bg-[#D97706]'
-                }`}
-                aria-hidden="true"
-              />
-              Live Sync
-            </span>
           </div>
-        </div>
+        </header>
 
-        {/* Instant Confirmation Ticket Card (shown right at top after booking) */}
+        {/* Instant Confirmation Ticket Card */}
         {issuedToken && (
-          <div className="mt-5 rounded-2xl border-2 border-[#059669] bg-white p-5 shadow-sm">
+          <div className="mt-5 rounded-3xl border border-[#C9DBD3] bg-[#EDF3F0] p-5">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#059669]">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2C5F4F] text-white">
                   <CheckCircle2 className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#059669]">
+                  <p className="text-xs font-medium text-[#2C5F4F]">
                     {issuedToken.isReserved ? 'Reserved Token Confirmed' : 'Added to Live Queue'}
                   </p>
-                  <p className="font-mono text-3xl font-extrabold tabular-nums text-[#0F172A]">
+                  <p className="font-mono text-3xl font-semibold tabular-nums text-[#141413]">
                     {issuedToken.tokenCode}
                   </p>
                 </div>
@@ -228,15 +225,15 @@ export function ScanHub() {
                 type="button"
                 onClick={() => setIssuedToken(null)}
                 aria-label="Dismiss confirmation"
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9]"
+                className="rounded-full p-1.5 text-[#6E6E68] hover:bg-white/70"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <p className="mt-2 text-xs text-[#475569]">
-              <strong>{issuedToken.serviceName}</strong> · ID{' '}
-              <span className="font-mono font-semibold text-[#0F172A]">
+            <p className="mt-2.5 text-xs text-[#454540]">
+              <strong className="text-[#141413]">{issuedToken.serviceName}</strong> · ID{' '}
+              <span className="font-mono font-semibold text-[#141413]">
                 {issuedToken.studentIdentifier}
               </span>
               {issuedToken.deskState === 'CLOSED'
@@ -254,7 +251,7 @@ export function ScanHub() {
                     `/join/${issuedToken.serviceId}?token=${encodeURIComponent(issuedToken.id)}`
                   )
                 }
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#141413] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#2C5F4F] transition-colors whitespace-nowrap"
               >
                 <Ticket className="h-3.5 w-3.5" />
                 Track Live Ticket
@@ -262,39 +259,38 @@ export function ScanHub() {
               <button
                 type="button"
                 onClick={() => setIssuedToken(null)}
-                className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9] whitespace-nowrap"
+                className="rounded-full border border-[#C9DBD3] bg-white px-4 py-2.5 text-xs font-medium text-[#141413] hover:bg-[#F8F8F6] whitespace-nowrap"
               >
-                Book Another Counter
+                Book Another
               </button>
             </div>
           </div>
         )}
 
-        <div className="mt-5">
-          <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+        <div className="mt-7">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#141413]">
             Book a Counter Queue
           </h1>
-          <p className="mt-1 text-sm text-[#475569]">
-            Tap any counter below to join its live queue immediately or reserve a token for a closed
-            desk.
+          <p className="mt-1 text-sm text-[#6E6E68]">
+            Tap any counter below to join live or reserve for a closed desk.
           </p>
         </div>
 
-        {/* Live Counters List (Synced 1:1 with Display Board) */}
-        <div className="mt-5 space-y-3">
+        {/* Live Counters List */}
+        <div className="mt-5 space-y-3.5">
           {loading ? (
             [1, 2, 3, 4].map((n) => (
               <div
                 key={n}
-                className="h-28 animate-pulse rounded-2xl border border-[#E2E8F0] bg-white"
+                className="h-32 animate-pulse rounded-3xl border border-[#E8E8E3] bg-white"
               />
             ))
           ) : options.length === 0 ? (
-            <div className="rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center text-sm text-[#64748B]">
+            <div className="cf-card rounded-3xl p-8 text-center text-sm text-[#6E6E68]">
               No active counters available right now.
             </div>
           ) : (
-            options.map((opt) => {
+            options.map((opt, idx) => {
               const svc = opt.service;
               const isFull = svc.deskState === 'FULL';
               const isClosed = svc.deskState === 'CLOSED';
@@ -303,29 +299,25 @@ export function ScanHub() {
               return (
                 <div
                   key={opt.key}
-                  className={`rounded-2xl border p-4 shadow-xs transition-all ${
-                    isFull
-                      ? 'border-[#FECDD3] bg-[#FFF1F2]/50'
-                      : isClosed
-                      ? 'border-[#E2E8F0] bg-white'
-                      : 'border-[#E2E8F0] bg-white hover:border-[#93C5FD]'
+                  className={`cf-card rounded-3xl p-5 transition-colors ${
+                    isFull ? 'border-[#F2D5D5] bg-[#FFFCFC]' : 'hover:border-[#C9D6D0]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded bg-[#0F172A] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
-                          {opt.counterLabel}
-                        </span>
-                        <span className="rounded bg-[#EFF6FF] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#2563EB]">
-                          {svc.codePrefix}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                        <span className="text-[#9A9A92]">{String(idx + 1).padStart(2, '0')}</span>
+                        <span className="font-semibold text-[#141413]">{opt.counterLabel}</span>
+                        <span className="text-[#D4D4CD]">·</span>
+                        <span className="font-semibold text-[#2C5F4F]">{svc.codePrefix}</span>
                         <StatusPill status={svc.deskState} />
                       </div>
 
-                      <h2 className="mt-1.5 text-base font-bold text-[#0F172A]">{svc.name}</h2>
+                      <h2 className="mt-1.5 font-display text-lg font-semibold text-[#141413]">
+                        {svc.name}
+                      </h2>
 
-                      <p className="mt-0.5 text-xs text-[#64748B]">
+                      <p className="mt-0.5 text-xs text-[#6E6E68]">
                         {opt.nowServingCode
                           ? `Now Serving: ${opt.nowServingCode}`
                           : isClosed
@@ -337,40 +329,38 @@ export function ScanHub() {
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <p className="inline-flex items-center gap-1 font-mono text-sm font-bold tabular-nums text-[#0F172A]">
-                        <Users className="h-3.5 w-3.5 text-[#2563EB]" />
-                        {svc.activeCount} active
+                      <p className="inline-flex items-center gap-1 font-mono text-sm font-semibold tabular-nums text-[#141413]">
+                        <Users className="h-3.5 w-3.5 text-[#2C5F4F]" />
+                        {svc.activeCount}
                       </p>
-                      <p className="font-mono text-[11px] tabular-nums text-[#64748B]">
-                        {svc.waitingCount} waiting · {svc.availableSlots} free
+                      <p className="font-mono text-[10px] tabular-nums text-[#9A9A92]">
+                        {svc.waitingCount} wait · {svc.availableSlots} free
                       </p>
                       {!isFull && !isClosed && (
-                        <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums text-[#2563EB]">
+                        <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-medium tabular-nums text-[#2C5F4F]">
                           <Clock className="h-3 w-3" />
-                          Turn {formatEstimatedTurnTime(svc.estimatedWaitSec, nowMs)}
+                          {formatEstimatedTurnTime(svc.estimatedWaitSec, nowMs)}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-[#E2E8F0] pt-3">
-                    <span className="font-mono text-[11px] text-[#64748B]">
-                      Hours: {svc.openingHours}
-                    </span>
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#EFEFEA] pt-3.5">
+                    <span className="font-mono text-[11px] text-[#9A9A92]">{svc.openingHours}</span>
 
                     {isFull ? (
-                      <span className="inline-flex items-center gap-1 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-1.5 text-xs font-semibold text-[#BE123C]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF2F2] px-3.5 py-1.5 text-xs font-medium text-[#9E2B2B]">
                         <AlertTriangle className="h-3.5 w-3.5" />
-                        Queue Full ({svc.activeCount}/{svc.maxQueueCapacity})
+                        Full ({svc.activeCount}/{svc.maxQueueCapacity})
                       </span>
                     ) : (
                       <button
                         type="button"
                         onClick={() => handleOpenBooking(opt)}
-                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors whitespace-nowrap ${
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white transition-colors whitespace-nowrap ${
                           isClosed
-                            ? 'bg-[#4F46E5] hover:bg-[#4338CA]'
-                            : 'bg-[#2563EB] hover:bg-[#1D4ED8]'
+                            ? 'bg-[#2C5F4F] hover:bg-[#224B3E]'
+                            : 'bg-[#141413] hover:bg-[#2C5F4F]'
                         }`}
                       >
                         {isClosed ? (
@@ -394,30 +384,31 @@ export function ScanHub() {
         </div>
       </div>
 
-      {/* Instant In-View Booking Modal (Opens right on top when tapping ANY counter) */}
+      {/* Instant In-View Booking Sheet Modal */}
       {liveBookingOption && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={() => !submitting && setBookingOption(null)}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F172A]/65 p-0 sm:items-center sm:p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#141413]/50 p-0 sm:items-center sm:p-4 backdrop-blur-xs"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xl"
+            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[#E8E8E3] bg-white p-6 shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] pb-3.5">
+            <div className="flex items-start justify-between gap-3 border-b border-[#EFEFEA] pb-4">
               <div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded bg-[#0F172A] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                  <span className="font-semibold text-[#141413]">
                     {liveBookingOption.counterLabel}
                   </span>
-                  <span className="rounded bg-[#EFF6FF] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#2563EB]">
+                  <span className="text-[#D4D4CD]">·</span>
+                  <span className="font-semibold text-[#2C5F4F]">
                     {liveBookingOption.service.codePrefix}
                   </span>
                   <StatusPill status={liveBookingOption.service.deskState} />
                 </div>
-                <h2 className="mt-1.5 text-lg font-bold text-[#0F172A]">
+                <h2 className="mt-1.5 font-display text-xl font-semibold text-[#141413]">
                   {liveBookingOption.service.name}
                 </h2>
               </div>
@@ -426,46 +417,47 @@ export function ScanHub() {
                 disabled={submitting}
                 onClick={() => setBookingOption(null)}
                 aria-label="Close booking form"
-                className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#F1F5F9]"
+                className="rounded-full p-1.5 text-[#6E6E68] hover:bg-[#F2F2EE]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {liveBookingOption.service.deskState === 'CLOSED' ? (
-              <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] p-3 text-xs text-[#3730A3]">
-                <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[#4F46E5]" />
+              <div className="mt-4 flex items-start gap-2 rounded-2xl bg-[#EDF3F0] p-3.5 text-xs text-[#2C5F4F]">
+                <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   Desk is closed right now. Your token will be reserved for{' '}
                   <strong>{liveBookingOption.service.nextOpenLabel}</strong>.
                 </span>
               </div>
             ) : liveBookingOption.service.deskState === 'PAUSED' ? (
-              <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#B45309]">
-                <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
+              <div className="mt-4 flex items-start gap-2 rounded-2xl bg-[#FAF4E8] p-3.5 text-xs text-[#8C5A14]">
+                <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   Temporarily paused (<strong>{liveBookingOption.service.nextOpenLabel}</strong>).
                   You can join now to hold your place when service resumes.
                 </span>
               </div>
             ) : (
-              <div className="mt-3.5 flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs">
-                <span className="text-[#475569]">
-                  <strong className="font-mono text-[#0F172A]">
+              <div className="mt-4 flex items-center justify-between rounded-2xl bg-[#F8F8F6] px-4 py-3 text-xs">
+                <span className="text-[#6E6E68]">
+                  <strong className="font-mono text-[#141413]">
                     {liveBookingOption.service.activeCount}
                   </strong>{' '}
                   active in queue
                 </span>
-                <span className="font-mono font-bold tabular-nums text-[#2563EB]">
-                  Est. Turn {formatEstimatedTurnTime(liveBookingOption.service.estimatedWaitSec, nowMs)}
+                <span className="font-mono font-semibold tabular-nums text-[#2C5F4F]">
+                  Est. Turn{' '}
+                  {formatEstimatedTurnTime(liveBookingOption.service.estimatedWaitSec, nowMs)}
                 </span>
               </div>
             )}
 
             <form onSubmit={handleConfirmBooking} className="mt-4 space-y-3.5">
               <div>
-                <label htmlFor="modal-roll" className="block text-xs font-semibold text-[#0F172A]">
-                  Roll Number or Phone Number <span className="text-[#E11D48]">*</span>
+                <label htmlFor="modal-roll" className="block text-xs font-medium text-[#141413]">
+                  Roll Number or Phone Number <span className="text-[#B83737]">*</span>
                 </label>
                 <input
                   id="modal-roll"
@@ -478,13 +470,13 @@ export function ScanHub() {
                   placeholder="e.g., CS24B042 or 9876543210"
                   value={studentIdentifier}
                   onChange={(e) => setStudentIdentifier(e.target.value)}
-                  className="mt-1.5 block min-h-[46px] w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 font-mono text-sm text-[#0F172A] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                  className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2 font-mono text-sm text-[#141413] placeholder:font-sans placeholder:text-[#9A9A92] focus:border-[#141413] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="modal-name" className="block text-xs font-semibold text-[#0F172A]">
-                  Student Name <span className="font-normal text-[#64748B]">(Optional)</span>
+                <label htmlFor="modal-name" className="block text-xs font-medium text-[#141413]">
+                  Student Name <span className="font-normal text-[#6E6E68]">(Optional)</span>
                 </label>
                 <input
                   id="modal-name"
@@ -493,12 +485,12 @@ export function ScanHub() {
                   placeholder="e.g., Rohan Sharma"
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
-                  className="mt-1.5 block min-h-[46px] w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                  className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2 text-sm text-[#141413] placeholder:font-sans placeholder:text-[#9A9A92] focus:border-[#141413] focus:bg-white focus:outline-none"
                 />
               </div>
 
               {error && (
-                <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3 py-2 text-xs font-medium text-[#BE123C]">
+                <div className="rounded-xl bg-[#FDF2F2] px-3.5 py-2.5 text-xs font-medium text-[#9E2B2B]">
                   {error}
                 </div>
               )}
@@ -506,10 +498,10 @@ export function ScanHub() {
               <button
                 type="submit"
                 disabled={submitting || liveBookingOption.service.deskState === 'FULL'}
-                className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold text-white shadow-xs disabled:opacity-60 transition-colors ${
+                className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-white disabled:opacity-60 transition-colors ${
                   liveBookingOption.service.deskState === 'CLOSED'
-                    ? 'bg-[#4F46E5] hover:bg-[#4338CA]'
-                    : 'bg-[#2563EB] hover:bg-[#1D4ED8]'
+                    ? 'bg-[#2C5F4F] hover:bg-[#224B3E]'
+                    : 'bg-[#141413] hover:bg-[#2C5F4F]'
                 }`}
               >
                 {liveBookingOption.service.deskState === 'CLOSED' ? (

@@ -2,78 +2,66 @@ import type { CounterStatus, DeskState, TokenStatus } from '../../worker/lib/typ
 
 type StatusValue = TokenStatus | CounterStatus | DeskState | 'PRIORITY' | 'RESERVED';
 
-const STYLE_MAP: Record<StatusValue, { dot: string; text: string; bg: string; label: string }> = {
+const STYLE_MAP: Record<StatusValue, { dot: string; text: string; label: string }> = {
   WAITING: {
-    dot: 'bg-[#64748B]',
-    text: 'text-[#334155]',
-    bg: 'bg-[#F1F5F9] border-[#CBD5E1]',
-    label: 'WAITING',
+    dot: 'bg-[#8A8A82]',
+    text: 'text-[#6E6E68]',
+    label: 'Waiting',
   },
   CALLED: {
-    dot: 'bg-[#2563EB]',
-    text: 'text-[#1D4ED8]',
-    bg: 'bg-[#EFF6FF] border-[#BFDBFE]',
-    label: 'CALLED',
+    dot: 'bg-[#2C5F4F]',
+    text: 'text-[#2C5F4F]',
+    label: 'Called',
   },
   SERVING: {
-    dot: 'bg-[#059669]',
-    text: 'text-[#047857]',
-    bg: 'bg-[#ECFDF5] border-[#A7F3D0]',
-    label: 'SERVING',
+    dot: 'bg-[#2C5F4F]',
+    text: 'text-[#2C5F4F]',
+    label: 'Serving',
   },
   SERVED: {
-    dot: 'bg-[#059669]',
-    text: 'text-[#047857]',
-    bg: 'bg-[#F0FDF4] border-[#BBF7D0]',
-    label: 'SERVED',
+    dot: 'bg-[#2C5F4F]',
+    text: 'text-[#2C5F4F]',
+    label: 'Served',
   },
   SKIPPED: {
-    dot: 'bg-[#D97706]',
-    text: 'text-[#B45309]',
-    bg: 'bg-[#FFFBEB] border-[#FDE68A]',
-    label: 'SKIPPED',
+    dot: 'bg-[#A66E1B]',
+    text: 'text-[#8C5A14]',
+    label: 'Skipped',
   },
   CANCELLED: {
-    dot: 'bg-[#E11D48]',
-    text: 'text-[#BE123C]',
-    bg: 'bg-[#FFF1F2] border-[#FECDD3]',
-    label: 'CANCELLED',
+    dot: 'bg-[#B83737]',
+    text: 'text-[#9E2B2B]',
+    label: 'Cancelled',
   },
   OPEN: {
-    dot: 'bg-[#059669]',
-    text: 'text-[#047857]',
-    bg: 'bg-[#ECFDF5] border-[#A7F3D0]',
-    label: 'OPEN',
+    dot: 'bg-[#2C5F4F]',
+    text: 'text-[#2C5F4F]',
+    label: 'Open',
   },
   PAUSED: {
-    dot: 'bg-[#D97706]',
-    text: 'text-[#B45309]',
-    bg: 'bg-[#FFFBEB] border-[#FDE68A]',
-    label: 'PAUSED',
+    dot: 'bg-[#A66E1B]',
+    text: 'text-[#8C5A14]',
+    label: 'Paused',
   },
   CLOSED: {
-    dot: 'bg-[#E11D48]',
-    text: 'text-[#BE123C]',
-    bg: 'bg-[#FFF1F2] border-[#FECDD3]',
-    label: 'CLOSED',
+    dot: 'bg-[#B83737]',
+    text: 'text-[#9E2B2B]',
+    label: 'Closed',
   },
   FULL: {
-    dot: 'bg-[#E11D48]',
-    text: 'text-[#BE123C]',
-    bg: 'bg-[#FFF1F2] border-[#FECDD3]',
-    label: 'TEMP CLOSED · FULL',
+    dot: 'bg-[#B83737]',
+    text: 'text-[#9E2B2B]',
+    label: 'Temp Closed',
   },
   PRIORITY: {
-    dot: 'bg-[#2563EB]',
-    text: 'text-[#1D4ED8]',
-    bg: 'bg-[#EFF6FF] border-[#93C5FD]',
-    label: 'PRIORITY',
+    dot: 'bg-[#141413]',
+    text: 'text-[#141413]',
+    label: 'Priority',
   },
   RESERVED: {
-    dot: 'bg-[#4F46E5]',
-    text: 'text-[#4338CA]',
-    bg: 'bg-[#EEF2FF] border-[#C7D2FE]',
-    label: 'RESERVED',
+    dot: 'bg-[#2C5F4F]',
+    text: 'text-[#2C5F4F]',
+    label: 'Reserved',
   },
 };
 
@@ -81,7 +69,7 @@ export function StatusPill({ status, className = '' }: { status: StatusValue; cl
   const cfg = STYLE_MAP[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider whitespace-nowrap shrink-0 ${cfg.bg} ${cfg.text} ${className}`}
+      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${cfg.text} ${className}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} aria-hidden="true" />
       {cfg.label}
