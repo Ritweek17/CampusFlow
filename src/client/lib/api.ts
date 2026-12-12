@@ -1,0 +1,203 @@
+import type {
+  AuthUser,
+  CounterStatus,
+  CounterWithDetails,
+  DisplaySnapshot,
+  ServiceWithStats,
+  TokenStatusDetail,
+} from '../../worker/lib/types';
+
+export interface AdminAnalyticsResponse {
+  queueDate: string;
+  kpis: {
+    servedToday: number;
+    waitingNow: number;
+    activeNow: number;
+    avgServiceSec: number;
+    noShowRatePct: number;
+    totalIssuedToday: number;
+  };
+  hourlyTraffic: Array<{
+    hour: number;
+    label: string;
+    issued: number;
+    served: number;
+  }>;
+  serviceBreakdown: Array<{
+    serviceId: string;
+    serviceName: string;
+    codePrefix: string;
+    served: number;
+    waiting: number;
+    skipped: number;
+    avgWaitSec: number;
+    avgWaitMin: number;
+    openCounters: number;
+  }>;
+  recentEvents: Array<{
+    id: string;
+    tokenId: string;
+    tokenCode: string;
+    studentIdentifier: string;
+    serviceName: string;
+    action: string;
+    actorName: string;
+    createdAt: string;
+    metadata: Record<string, unknown> | null;
+  }>;
+}
+
+class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    credentials: 'include',
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'CampusFlow',
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const message =
+      typeof data.error === 'string' ? data.error : `Request failed (${res.status})`;
+    throw new ApiError(message, res.status);
+  }
+  return data as T;
+}
+
+export const api = {
+  // Health
+  getHealth: () =>
+    request<{ ok: boolean; database: string; servicesCount: number; queueDateIst: string }>(
+      '/api/health'
+    ),
+
+  // Auth
+  login: (email: string, password: string) =>
+    request<{ user: AuthUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  getMe: () => request<{ user: AuthUser | null }>('/api/auth/me'),
+
+  // Public services & student tokens
+  getServices: () => request<{ services: ServiceWithStats[] }>('/api/services'),
+  joinQueue: (payload: { serviceId: string; studentIdentifier: string; studentName?: string }) =>
+    request<{ token: TokenStatusDetail; alreadyActive: boolean }>('/api/tokens/join', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getTokenStatus: (tokenId: string) =>
+    request<{ token: TokenStatusDetail }>(`/api/tokens/${encodeURIComponent(tokenId)}/status`),
+  cancelToken: (tokenId: string) =>
+    request<{ token: TokenStatusDetail }>(`/api/tokens/${encodeURIComponent(tokenId)}/cancel`, {
+      method: 'POST',
+    }),
+  requeueToken: (tokenId: string) =>
+    request<{ token: TokenStatusDetail }>(`/api/tokens/${encodeURIComponent(tokenId)}/requeue`, {
+      method: 'POST',
+    }),
+
+  // Staff counters & token state
+  getCounters: () => request<{ counters: CounterWithDetails[] }>('/api/counters'),
+  getCounterQueue: (counterId: string) =>
+    request<{ waiting: TokenStatusDetail[]; skipped: TokenStatusDetail[] }>(
+      `/api/counters/${encodeURIComponent(counterId)}/queue`
+    ),
+  updateCounterStatus: (counterId: string, status: CounterStatus) =>
+    request<{ counter: CounterWithDetails | null }>(
+      `/api/counters/${encodeURIComponent(counterId)}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }
+    ),
+  callNextToken: (counterId: string) =>
+    request<{ token: TokenStatusDetail }>(
+      `/api/counters/${encodeURIComponent(counterId)}/call-next`,
+      { method: 'POST' }
+    ),
+  updateTokenState: (tokenId: string, status: 'SERVING' | 'SERVED' | 'SKIPPED') =>
+    request<{ token: TokenStatusDetail; rollingAvgSec: number }>(
+      `/api/tokens/${encodeURIComponent(tokenId)}/state`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }
+    ),
+  transferToken: (tokenId: string, targetServiceId: string) =>
+    request<{ token: TokenStatusDetail; fromServiceName: string; toServiceName: string }>(
+      `/api/tokens/${encodeURIComponent(tokenId)}/transfer`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ targetServiceId }),
+      }
+    ),
+
+  // Display Board
+  getDisplaySnapshot: () => request<DisplaySnapshot>('/api/display/snapshot'),
+
+  // Admin
+  getAdminServices: () => request<{ services: ServiceWithStats[] }>('/api/admin/services'),
+  createAdminService: (payload: {
+    name: string;
+    codePrefix: string;
+    description: string;
+    defaultServiceSec: number;
+    openingHours?: string;
+    nextOpenLabel?: string;
+  }) =>
+    request<{ service: ServiceWithStats; services: ServiceWithStats[] }>('/api/admin/services', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateAdminService: (
+    id: string,
+    payload: {
+      name?: string;
+      description?: string;
+      defaultServiceSec?: number;
+      openingHours?: string;
+      nextOpenLabel?: string;
+      isActive?: boolean;
+      deskState?: CounterStatus;
+    }
+  ) =>
+    request<{ service: ServiceWithStats; services: ServiceWithStats[] }>(
+      `/api/admin/services/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+  createAdminCounter: (payload: {
+    name: string;
+    serviceId: string;
+    status?: CounterStatus;
+  }) =>
+    request<{ counter: CounterWithDetails; counters: CounterWithDetails[] }>(
+      '/api/admin/counters',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+  deleteAdminCounter: (id: string) =>
+    request<{ ok: boolean; counters: CounterWithDetails[] }>(
+      `/api/admin/counters/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    ),
+  getAdminAnalytics: () => request<AdminAnalyticsResponse>('/api/admin/analytics'),
+  reseedDemo: () => request<{ ok: boolean; queueDate: string }>('/api/admin/reseed', { method: 'POST' }),
+};

@@ -1,0 +1,1330 @@
+import type {
+  CounterRow,
+  CounterStatus,
+  CounterWithDetails,
+  D1LikeDatabase,
+  DisplaySnapshot,
+  ServiceRow,
+  ServiceWithStats,
+  TokenEventAction,
+  TokenRow,
+  TokenStatus,
+  TokenStatusDetail,
+  UserRow,
+} from './types';
+import { generateId, hashPassword } from './crypto';
+import {
+  computeEtaSec,
+  computeRollingAvgSec,
+  formatTokenCode,
+  GRACE_PERIOD_MS,
+  isValidStatusTransition,
+} from './eta';
+import { getIstHour, getIstQueueDate, istTimeToUtcIso, nowIso, parseTimestampMs } from './time';
+
+export async function logTokenEvent(
+  db: D1LikeDatabase,
+  tokenId: string,
+  action: TokenEventAction,
+  actorId: string | null = null,
+  metadata: Record<string, unknown> | null = null
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO token_events (id, token_id, action, actor_id, metadata, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      generateId('evt'),
+      tokenId,
+      action,
+      actorId,
+      metadata ? JSON.stringify(metadata) : null,
+      nowIso()
+    )
+    .run();
+}
+
+export async function findUserByEmail(db: D1LikeDatabase, email: string): Promise<UserRow | null> {
+  return db
+    .prepare(`SELECT * FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`)
+    .bind(email.trim())
+    .first<UserRow>();
+}
+
+export async function findUserById(db: D1LikeDatabase, id: string): Promise<UserRow | null> {
+  return db.prepare(`SELECT * FROM users WHERE id = ? LIMIT 1`).bind(id).first<UserRow>();
+}
+
+export async function getServiceById(db: D1LikeDatabase, id: string): Promise<ServiceRow | null> {
+  return db.prepare(`SELECT * FROM services WHERE id = ? LIMIT 1`).bind(id).first<ServiceRow>();
+}
+
+export async function countOpenCountersForService(
+  db: D1LikeDatabase,
+  serviceId: string
+): Promise<number> {
+  const row = await db
+    .prepare(`SELECT COUNT(*) as cnt FROM counters WHERE service_id = ? AND status = 'OPEN'`)
+    .bind(serviceId)
+    .first<{ cnt: number }>();
+  return Number(row?.cnt ?? 0);
+}
+
+export async function countWaitingForService(
+  db: D1LikeDatabase,
+  serviceId: string,
+  queueDate: string = getIstQueueDate()
+): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) as cnt FROM tokens
+       WHERE service_id = ? AND queue_date = ? AND status = 'WAITING'`
+    )
+    .bind(serviceId, queueDate)
+    .first<{ cnt: number }>();
+  return Number(row?.cnt ?? 0);
+}
+
+export async function listServicesWithStats(
+  db: D1LikeDatabase,
+  includeInactive: boolean = false
+): Promise<ServiceWithStats[]> {
+  const queueDate = getIstQueueDate();
+  const query = includeInactive
+    ? `SELECT * FROM services ORDER BY created_at ASC`
+    : `SELECT * FROM services WHERE is_active = 1 ORDER BY created_at ASC`;
+
+  const { results: services } = await db.prepare(query).all<ServiceRow>();
+  const out: ServiceWithStats[] = [];
+
+  for (const svc of services) {
+    const waitingCount = await countWaitingForService(db, svc.id, queueDate);
+    const openCounters = await countOpenCountersForService(db, svc.id);
+    const pausedRow = await db
+      .prepare(`SELECT COUNT(*) as cnt FROM counters WHERE service_id = ? AND status = 'PAUSED'`)
+      .bind(svc.id)
+      .first<{ cnt: number }>();
+    const pausedCounters = Number(pausedRow?.cnt ?? 0);
+    const totalRow = await db
+      .prepare(`SELECT COUNT(*) as cnt FROM counters WHERE service_id = ?`)
+      .bind(svc.id)
+      .first<{ cnt: number }>();
+    const totalCounters = Number(totalRow?.cnt ?? 0);
+
+    const deskState: CounterStatus =
+      openCounters > 0
+        ? 'OPEN'
+        : pausedCounters > 0
+        ? 'PAUSED'
+        : totalCounters === 0
+        ? 'OPEN'
+        : 'CLOSED';
+
+    out.push({
+      id: svc.id,
+      name: svc.name,
+      codePrefix: svc.code_prefix,
+      description: svc.description ?? '',
+      defaultServiceSec: Number(svc.default_service_sec),
+      rollingAvgSec: Number(svc.rolling_avg_sec),
+      openingHours: svc.opening_hours ?? '09:30 AM – 04:30 PM',
+      nextOpenLabel: svc.next_open_label ?? 'Tomorrow 09:30 AM IST',
+      isActive: Number(svc.is_active) === 1,
+      waitingCount,
+      openCounters,
+      pausedCounters,
+      totalCounters,
+      deskState,
+      estimatedWaitSec: computeEtaSec(waitingCount + 1, Number(svc.rolling_avg_sec), openCounters),
+    });
+  }
+
+  return out;
+}
+
+export async function getTokensAheadCount(
+  db: D1LikeDatabase,
+  token: TokenRow
+): Promise<number> {
+  if (token.status !== 'WAITING') return 0;
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) as cnt FROM tokens
+       WHERE service_id = ?
+         AND queue_date = ?
+         AND status = 'WAITING'
+         AND id != ?
+         AND (
+           priority > ?
+           OR (priority = ? AND sort_timestamp < ?)
+           OR (priority = ? AND sort_timestamp = ? AND created_at < ?)
+         )`
+    )
+    .bind(
+      token.service_id,
+      token.queue_date,
+      token.id,
+      token.priority,
+      token.priority,
+      token.sort_timestamp,
+      token.priority,
+      token.sort_timestamp,
+      token.created_at
+    )
+    .first<{ cnt: number }>();
+  return Number(row?.cnt ?? 0);
+}
+
+export async function buildTokenStatusDetail(
+  db: D1LikeDatabase,
+  token: TokenRow
+): Promise<TokenStatusDetail> {
+  const service = await getServiceById(db, token.service_id);
+  const counter = token.counter_id
+    ? await db
+        .prepare(`SELECT id, name FROM counters WHERE id = ? LIMIT 1`)
+        .bind(token.counter_id)
+        .first<{ id: string; name: string }>()
+    : null;
+
+  const positionAhead = await getTokensAheadCount(db, token);
+  const openCounters = await countOpenCountersForService(db, token.service_id);
+  const rollingAvg = Number(service?.rolling_avg_sec ?? 180);
+  const etaSec =
+    token.status === 'WAITING'
+      ? computeEtaSec(positionAhead + 1, rollingAvg, openCounters)
+      : 0;
+
+  let graceExpiresAt: string | null = null;
+  let canRequeue = false;
+  if (token.status === 'SKIPPED' && token.skipped_at) {
+    const skippedMs = parseTimestampMs(token.skipped_at);
+    const expiresMs = skippedMs + GRACE_PERIOD_MS;
+    graceExpiresAt = new Date(expiresMs).toISOString();
+    canRequeue = Number(token.requeue_count) === 0 && Date.now() <= expiresMs;
+  }
+
+  return {
+    id: token.id,
+    tokenCode: token.token_code,
+    sequenceNumber: Number(token.sequence_number),
+    queueDate: token.queue_date,
+    studentIdentifier: token.student_identifier,
+    studentName: token.student_name,
+    serviceId: token.service_id,
+    serviceName: service?.name ?? 'Unknown Service',
+    serviceCodePrefix: service?.code_prefix ?? 'TKN',
+    counterId: token.counter_id,
+    counterName: counter?.name ?? null,
+    status: token.status,
+    priority: Number(token.priority),
+    requeueCount: Number(token.requeue_count),
+    positionAhead,
+    etaSec,
+    createdAt: token.created_at,
+    calledAt: token.called_at,
+    servingStartedAt: token.serving_started_at,
+    completedAt: token.completed_at,
+    skippedAt: token.skipped_at,
+    graceExpiresAt,
+    canRequeue,
+  };
+}
+
+export async function getTokenStatusById(
+  db: D1LikeDatabase,
+  tokenId: string
+): Promise<TokenStatusDetail | null> {
+  const token = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ? LIMIT 1`)
+    .bind(tokenId)
+    .first<TokenRow>();
+  if (!token) return null;
+  return buildTokenStatusDetail(db, token);
+}
+
+export async function getNextSequenceNumber(
+  db: D1LikeDatabase,
+  serviceId: string,
+  queueDate: string
+): Promise<number> {
+  const row = await db
+    .prepare(
+      `SELECT COALESCE(MAX(sequence_number), 0) as max_seq
+       FROM tokens
+       WHERE service_id = ? AND queue_date = ?`
+    )
+    .bind(serviceId, queueDate)
+    .first<{ max_seq: number }>();
+  return Number(row?.max_seq ?? 0) + 1;
+}
+
+export async function joinQueueToken(
+  db: D1LikeDatabase,
+  serviceId: string,
+  studentIdentifier: string,
+  studentName?: string
+): Promise<
+  | { ok: true; token: TokenStatusDetail; alreadyActive: boolean }
+  | { ok: false; status: number; error: string }
+> {
+  const service = await getServiceById(db, serviceId);
+  if (!service || Number(service.is_active) !== 1) {
+    return { ok: false, status: 404, error: 'Selected service is unavailable or inactive.' };
+  }
+
+  const queueDate = getIstQueueDate();
+  const normalizedId = studentIdentifier.trim().toUpperCase();
+  const cleanName = studentName?.trim() || null;
+
+  // Duplicate prevention: only ONE active token per student_identifier + service_id + queue_date
+  const existing = await db
+    .prepare(
+      `SELECT * FROM tokens
+       WHERE LOWER(student_identifier) = LOWER(?)
+         AND service_id = ?
+         AND queue_date = ?
+         AND status IN ('WAITING', 'CALLED', 'SERVING')
+       ORDER BY created_at DESC
+       LIMIT 1`
+    )
+    .bind(normalizedId, serviceId, queueDate)
+    .first<TokenRow>();
+
+  if (existing) {
+    const detail = await buildTokenStatusDetail(db, existing);
+    return { ok: true, token: detail, alreadyActive: true };
+  }
+
+  // Enforce closed desk rule: if counters exist and ALL are CLOSED, inform student of opening schedule
+  const counterCounts = await db
+    .prepare(
+      `SELECT
+         COUNT(*) as total,
+         SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) as open_cnt,
+         SUM(CASE WHEN status = 'PAUSED' THEN 1 ELSE 0 END) as paused_cnt
+       FROM counters
+       WHERE service_id = ?`
+    )
+    .bind(serviceId)
+    .first<{ total: number; open_cnt: number | null; paused_cnt: number | null }>();
+
+  const totalCounters = Number(counterCounts?.total ?? 0);
+  const openCnt = Number(counterCounts?.open_cnt ?? 0);
+  const pausedCnt = Number(counterCounts?.paused_cnt ?? 0);
+
+  if (totalCounters > 0 && openCnt === 0 && pausedCnt === 0) {
+    const hours = service.opening_hours ?? '09:30 AM – 04:30 PM';
+    const nextOpen = service.next_open_label ?? 'Tomorrow 09:30 AM IST';
+    return {
+      ok: false,
+      status: 409,
+      error: `${service.name} is currently closed. Next opening: ${nextOpen} (Hours: ${hours}).`,
+    };
+  }
+
+  const seq = await getNextSequenceNumber(db, serviceId, queueDate);
+  const tokenCode = formatTokenCode(service.code_prefix, seq);
+  const id = generateId('tkn');
+  const now = nowIso();
+  const sortTs = Date.now();
+
+  await db
+    .prepare(
+      `INSERT INTO tokens (
+         id, token_code, sequence_number, queue_date,
+         student_identifier, student_name, service_id, counter_id,
+         status, priority, requeue_count, sort_timestamp, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'WAITING', 0, 0, ?, ?)`
+    )
+    .bind(id, tokenCode, seq, queueDate, normalizedId, cleanName, serviceId, sortTs, now)
+    .run();
+
+  await logTokenEvent(db, id, 'CREATED', null, {
+    serviceId,
+    tokenCode,
+    studentIdentifier: normalizedId,
+  });
+
+  const created = await db.prepare(`SELECT * FROM tokens WHERE id = ?`).bind(id).first<TokenRow>();
+  if (!created) {
+    return { ok: false, status: 500, error: 'Failed to create token.' };
+  }
+  const detail = await buildTokenStatusDetail(db, created);
+  return { ok: true, token: detail, alreadyActive: false };
+}
+
+export async function getWaitingTokensForService(
+  db: D1LikeDatabase,
+  serviceId: string,
+  queueDate: string = getIstQueueDate()
+): Promise<TokenRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM tokens
+       WHERE service_id = ? AND queue_date = ? AND status = 'WAITING'
+       ORDER BY priority DESC, sort_timestamp ASC, created_at ASC`
+    )
+    .bind(serviceId, queueDate)
+    .all<TokenRow>();
+  return results;
+}
+
+export async function getSkippedTokensForService(
+  db: D1LikeDatabase,
+  serviceId: string,
+  queueDate: string = getIstQueueDate()
+): Promise<TokenRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM tokens
+       WHERE service_id = ? AND queue_date = ? AND status = 'SKIPPED'
+       ORDER BY skipped_at DESC`
+    )
+    .bind(serviceId, queueDate)
+    .all<TokenRow>();
+  return results;
+}
+
+export async function listCountersWithDetails(db: D1LikeDatabase): Promise<CounterWithDetails[]> {
+  const queueDate = getIstQueueDate();
+  const { results: rows } = await db
+    .prepare(
+      `SELECT
+         c.id, c.name, c.service_id, c.current_staff_id, c.status,
+         s.name as service_name, s.code_prefix as service_code_prefix,
+         s.opening_hours as opening_hours, s.next_open_label as next_open_label,
+         u.name as staff_name
+       FROM counters c
+       JOIN services s ON s.id = c.service_id
+       LEFT JOIN users u ON u.id = c.current_staff_id
+       ORDER BY c.created_at ASC`
+    )
+    .all<{
+      id: string;
+      name: string;
+      service_id: string;
+      current_staff_id: string | null;
+      status: CounterStatus;
+      service_name: string;
+      service_code_prefix: string;
+      opening_hours: string | null;
+      next_open_label: string | null;
+      staff_name: string | null;
+    }>();
+
+  const out: CounterWithDetails[] = [];
+  for (const row of rows) {
+    const activeToken = await db
+      .prepare(
+        `SELECT * FROM tokens
+         WHERE counter_id = ? AND queue_date = ? AND status IN ('CALLED', 'SERVING')
+         ORDER BY called_at DESC
+         LIMIT 1`
+      )
+      .bind(row.id, queueDate)
+      .first<TokenRow>();
+
+    const waitingCount = await countWaitingForService(db, row.service_id, queueDate);
+
+    out.push({
+      id: row.id,
+      name: row.name,
+      serviceId: row.service_id,
+      serviceName: row.service_name,
+      serviceCodePrefix: row.service_code_prefix,
+      openingHours: row.opening_hours ?? '09:30 AM – 04:30 PM',
+      nextOpenLabel: row.next_open_label ?? 'Tomorrow 09:30 AM IST',
+      currentStaffId: row.current_staff_id,
+      currentStaffName: row.staff_name,
+      status: row.status,
+      currentToken: activeToken ? await buildTokenStatusDetail(db, activeToken) : null,
+      waitingCount,
+    });
+  }
+  return out;
+}
+
+/**
+ * Atomic Call-Next logic (executed inside QueueHub serialized lock).
+ */
+export async function executeCallNext(
+  db: D1LikeDatabase,
+  counterId: string,
+  actorId: string
+): Promise<
+  | { ok: true; token: TokenStatusDetail; counterName: string; serviceName: string }
+  | { ok: false; status: number; error: string }
+> {
+  const counter = await db
+    .prepare(`SELECT * FROM counters WHERE id = ? LIMIT 1`)
+    .bind(counterId)
+    .first<CounterRow>();
+
+  if (!counter) {
+    return { ok: false, status: 404, error: 'Counter not found.' };
+  }
+  if (counter.status !== 'OPEN') {
+    return {
+      ok: false,
+      status: 409,
+      error: `Counter "${counter.name}" is currently ${counter.status}. Switch it to OPEN before calling next.`,
+    };
+  }
+
+  const queueDate = getIstQueueDate();
+
+  // Check if counter already has an unfinished CALLED/SERVING token
+  const active = await db
+    .prepare(
+      `SELECT * FROM tokens
+       WHERE counter_id = ? AND queue_date = ? AND status IN ('CALLED', 'SERVING')
+       LIMIT 1`
+    )
+    .bind(counterId, queueDate)
+    .first<TokenRow>();
+
+  if (active) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Complete or skip current token ${active.token_code} before calling the next student.`,
+    };
+  }
+
+  const nextToken = await db
+    .prepare(
+      `SELECT * FROM tokens
+       WHERE service_id = ? AND queue_date = ? AND status = 'WAITING'
+       ORDER BY priority DESC, sort_timestamp ASC, created_at ASC
+       LIMIT 1`
+    )
+    .bind(counter.service_id, queueDate)
+    .first<TokenRow>();
+
+  if (!nextToken) {
+    return { ok: false, status: 404, error: 'No waiting tokens in this service queue.' };
+  }
+
+  const calledAt = nowIso();
+  await db
+    .prepare(
+      `UPDATE tokens
+       SET status = 'CALLED', counter_id = ?, called_at = ?
+       WHERE id = ? AND status = 'WAITING'`
+    )
+    .bind(counterId, calledAt, nextToken.id)
+    .run();
+
+  await logTokenEvent(db, nextToken.id, 'CALLED', actorId, {
+    counterId,
+    counterName: counter.name,
+    tokenCode: nextToken.token_code,
+  });
+
+  const updated = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ?`)
+    .bind(nextToken.id)
+    .first<TokenRow>();
+  if (!updated) {
+    return { ok: false, status: 500, error: 'Failed to reload called token.' };
+  }
+
+  const detail = await buildTokenStatusDetail(db, updated);
+  return {
+    ok: true,
+    token: detail,
+    counterName: counter.name,
+    serviceName: detail.serviceName,
+  };
+}
+
+/**
+ * Transitions a token to SERVING, SERVED, SKIPPED, or CANCELLED with strict state validation
+ * and EMA rolling_avg_sec updates on SERVED.
+ */
+export async function transitionTokenState(
+  db: D1LikeDatabase,
+  tokenId: string,
+  targetStatus: 'SERVING' | 'SERVED' | 'SKIPPED' | 'CANCELLED',
+  actorId: string | null
+): Promise<
+  | { ok: true; token: TokenStatusDetail; serviceRollingAvgSec: number }
+  | { ok: false; status: number; error: string }
+> {
+  const token = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ? LIMIT 1`)
+    .bind(tokenId)
+    .first<TokenRow>();
+
+  if (!token) {
+    return { ok: false, status: 404, error: 'Token not found.' };
+  }
+
+  if (!isValidStatusTransition(token.status, targetStatus)) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Invalid transition from ${token.status} to ${targetStatus}.`,
+    };
+  }
+
+  const now = nowIso();
+  const service = await getServiceById(db, token.service_id);
+  let updatedRollingAvg = Number(service?.rolling_avg_sec ?? 180);
+
+  if (targetStatus === 'SERVING') {
+    await db
+      .prepare(`UPDATE tokens SET status = 'SERVING', serving_started_at = ? WHERE id = ?`)
+      .bind(now, tokenId)
+      .run();
+    await logTokenEvent(db, tokenId, 'SERVING', actorId, { counterId: token.counter_id });
+  } else if (targetStatus === 'SERVED') {
+    const startTs = parseTimestampMs(token.serving_started_at || token.called_at || token.created_at);
+    const durationSec = Math.round((Date.now() - startTs) / 1000);
+    updatedRollingAvg = computeRollingAvgSec(updatedRollingAvg, durationSec);
+
+    await db
+      .prepare(`UPDATE tokens SET status = 'SERVED', completed_at = ? WHERE id = ?`)
+      .bind(now, tokenId)
+      .run();
+
+    await db
+      .prepare(`UPDATE services SET rolling_avg_sec = ? WHERE id = ?`)
+      .bind(updatedRollingAvg, token.service_id)
+      .run();
+
+    await logTokenEvent(db, tokenId, 'SERVED', actorId, {
+      counterId: token.counter_id,
+      durationSec,
+      rollingAvgSec: updatedRollingAvg,
+    });
+  } else if (targetStatus === 'SKIPPED') {
+    await db
+      .prepare(`UPDATE tokens SET status = 'SKIPPED', skipped_at = ? WHERE id = ?`)
+      .bind(now, tokenId)
+      .run();
+    await logTokenEvent(db, tokenId, 'SKIPPED', actorId, { counterId: token.counter_id });
+  } else if (targetStatus === 'CANCELLED') {
+    await db
+      .prepare(`UPDATE tokens SET status = 'CANCELLED', completed_at = ? WHERE id = ?`)
+      .bind(now, tokenId)
+      .run();
+    await logTokenEvent(db, tokenId, 'CANCELLED', actorId, { previousStatus: token.status });
+  }
+
+  const refreshed = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ?`)
+    .bind(tokenId)
+    .first<TokenRow>();
+  if (!refreshed) {
+    return { ok: false, status: 500, error: 'Failed to reload updated token.' };
+  }
+
+  return {
+    ok: true,
+    token: await buildTokenStatusDetail(db, refreshed),
+    serviceRollingAvgSec: updatedRollingAvg,
+  };
+}
+
+/**
+ * Atomic Multi-Counter Transfer (executed inside QueueHub serialized lock).
+ * Preserves original token_code, allocates fresh sequence_number in target service, sets priority = 1.
+ */
+export async function executeTransferToken(
+  db: D1LikeDatabase,
+  tokenId: string,
+  targetServiceId: string,
+  actorId: string
+): Promise<
+  | {
+      ok: true;
+      token: TokenStatusDetail;
+      fromServiceId: string;
+      fromServiceName: string;
+      toServiceName: string;
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const token = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ? LIMIT 1`)
+    .bind(tokenId)
+    .first<TokenRow>();
+
+  if (!token) {
+    return { ok: false, status: 404, error: 'Token not found.' };
+  }
+  if (token.status !== 'SERVING' && token.status !== 'CALLED') {
+    return {
+      ok: false,
+      status: 409,
+      error: `Only CALLED or SERVING tokens can be transferred (current: ${token.status}).`,
+    };
+  }
+  if (token.service_id === targetServiceId) {
+    return { ok: false, status: 409, error: 'Token is already in the selected service.' };
+  }
+
+  const fromService = await getServiceById(db, token.service_id);
+  const toService = await getServiceById(db, targetServiceId);
+  if (!toService || Number(toService.is_active) !== 1) {
+    return { ok: false, status: 404, error: 'Target service not found or inactive.' };
+  }
+
+  const newSeq = await getNextSequenceNumber(db, targetServiceId, token.queue_date);
+  const newSortTs = Date.now();
+
+  await db
+    .prepare(
+      `UPDATE tokens
+       SET service_id = ?,
+           sequence_number = ?,
+           counter_id = NULL,
+           status = 'WAITING',
+           priority = 1,
+           sort_timestamp = ?,
+           called_at = NULL,
+           serving_started_at = NULL
+       WHERE id = ?`
+    )
+    .bind(targetServiceId, newSeq, newSortTs, tokenId)
+    .run();
+
+  await logTokenEvent(db, tokenId, 'TRANSFERRED', actorId, {
+    fromServiceId: token.service_id,
+    fromServiceName: fromService?.name ?? 'Unknown',
+    toServiceId: targetServiceId,
+    toServiceName: toService.name,
+    preservedTokenCode: token.token_code,
+  });
+
+  const refreshed = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ?`)
+    .bind(tokenId)
+    .first<TokenRow>();
+  if (!refreshed) {
+    return { ok: false, status: 500, error: 'Failed to load transferred token.' };
+  }
+
+  return {
+    ok: true,
+    token: await buildTokenStatusDetail(db, refreshed),
+    fromServiceId: token.service_id,
+    fromServiceName: fromService?.name ?? 'Previous Desk',
+    toServiceName: toService.name,
+  };
+}
+
+/**
+ * Atomic Grace-Period +3 Re-Queue (executed inside QueueHub serialized lock).
+ */
+export async function executeRequeueToken(
+  db: D1LikeDatabase,
+  tokenId: string
+): Promise<{ ok: true; token: TokenStatusDetail } | { ok: false; status: number; error: string }> {
+  const token = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ? LIMIT 1`)
+    .bind(tokenId)
+    .first<TokenRow>();
+
+  if (!token) {
+    return { ok: false, status: 404, error: 'Token not found.' };
+  }
+  if (token.status !== 'SKIPPED') {
+    return {
+      ok: false,
+      status: 409,
+      error: `Only SKIPPED tokens can be re-queued (current status: ${token.status}).`,
+    };
+  }
+  if (Number(token.requeue_count) >= 1) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'This token has already used its one-time grace-period re-queue.',
+    };
+  }
+
+  const skippedMs = parseTimestampMs(token.skipped_at);
+  if (Date.now() - skippedMs > GRACE_PERIOD_MS) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'The 10-minute grace period has expired. Please generate a fresh token.',
+    };
+  }
+
+  // Find waiting tokens in the same service ordered by priority DESC, sort_timestamp ASC
+  const waiting = await getWaitingTokensForService(db, token.service_id, token.queue_date);
+  let newSortTs = Date.now();
+
+  if (waiting.length >= 3) {
+    // Insert right after the 3rd waiting token (+3 offset)
+    const third = waiting[2];
+    const fourth = waiting[3];
+    if (fourth && fourth.sort_timestamp > third.sort_timestamp + 1) {
+      newSortTs = Math.floor((third.sort_timestamp + fourth.sort_timestamp) / 2);
+    } else {
+      newSortTs = third.sort_timestamp + 1;
+    }
+  }
+
+  await db
+    .prepare(
+      `UPDATE tokens
+       SET status = 'WAITING',
+           counter_id = NULL,
+           requeue_count = requeue_count + 1,
+           sort_timestamp = ?,
+           priority = 0,
+           skipped_at = NULL
+       WHERE id = ? AND status = 'SKIPPED'`
+    )
+    .bind(newSortTs, tokenId)
+    .run();
+
+  await logTokenEvent(db, tokenId, 'REQUEUED', null, {
+    insertedAfterPosition: Math.min(3, waiting.length),
+    newSortTimestamp: newSortTs,
+  });
+
+  const refreshed = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ?`)
+    .bind(tokenId)
+    .first<TokenRow>();
+  if (!refreshed) {
+    return { ok: false, status: 500, error: 'Failed to reload re-queued token.' };
+  }
+
+  return { ok: true, token: await buildTokenStatusDetail(db, refreshed) };
+}
+
+export async function getDisplaySnapshot(db: D1LikeDatabase): Promise<DisplaySnapshot> {
+  const queueDate = getIstQueueDate();
+  const counters = await listCountersWithDetails(db);
+  const services = await listServicesWithStats(db, false);
+  const serviceMap = new Map(services.map((s) => [s.id, s]));
+
+  const nowServing = counters.map((c) => ({
+    counterId: c.id,
+    counterName: c.name,
+    counterStatus: c.status,
+    serviceId: c.serviceId,
+    serviceName: c.serviceName,
+    serviceCodePrefix: c.serviceCodePrefix,
+    openingHours: c.openingHours,
+    nextOpenLabel: c.nextOpenLabel,
+    waitingCount: c.waitingCount,
+    token: c.currentToken
+      ? {
+          id: c.currentToken.id,
+          tokenCode: c.currentToken.tokenCode,
+          status: c.currentToken.status,
+          studentName: c.currentToken.studentName,
+          calledAt: c.currentToken.calledAt,
+          servingStartedAt: c.currentToken.servingStartedAt,
+        }
+      : null,
+  }));
+
+  const { results: waitingRows } = await db
+    .prepare(
+      `SELECT t.*, s.name as service_name, s.code_prefix as service_code_prefix
+       FROM tokens t
+       JOIN services s ON s.id = t.service_id
+       WHERE t.queue_date = ? AND t.status = 'WAITING' AND s.is_active = 1
+       ORDER BY t.priority DESC, t.sort_timestamp ASC, t.created_at ASC
+       LIMIT 30`
+    )
+    .bind(queueDate)
+    .all<TokenRow & { service_name: string; service_code_prefix: string }>();
+
+  const servicePosCounter = new Map<string, number>();
+  const upNext = waitingRows.map((row) => {
+    const pos = (servicePosCounter.get(row.service_id) ?? 0) + 1;
+    servicePosCounter.set(row.service_id, pos);
+    const svc = serviceMap.get(row.service_id);
+    const etaSec = computeEtaSec(pos, svc?.rollingAvgSec ?? 180, svc?.openCounters ?? 1);
+    return {
+      id: row.id,
+      tokenCode: row.token_code,
+      serviceId: row.service_id,
+      serviceName: row.service_name,
+      serviceCodePrefix: row.service_code_prefix,
+      priority: Number(row.priority),
+      etaSec,
+      positionInService: pos,
+    };
+  });
+
+  return {
+    queueDate,
+    serverTimeIso: nowIso(),
+    nowServing,
+    upNext,
+    services,
+  };
+}
+
+export async function getAdminAnalytics(db: D1LikeDatabase) {
+  const queueDate = getIstQueueDate();
+
+  const { results: todayTokens } = await db
+    .prepare(`SELECT * FROM tokens WHERE queue_date = ? ORDER BY created_at ASC`)
+    .bind(queueDate)
+    .all<TokenRow>();
+
+  const services = await listServicesWithStats(db, true);
+  const serviceMap = new Map(services.map((s) => [s.id, s]));
+
+  let servedToday = 0;
+  let waitingNow = 0;
+  let activeNow = 0;
+  let skippedOrNoShow = 0;
+  let totalServiceSec = 0;
+  let durationSamples = 0;
+
+  const hourlyMap = new Map<number, { hour: number; label: string; issued: number; served: number }>();
+  for (let h = 9; h <= 18; h++) {
+    const label = `${String(h).padStart(2, '0')}:00`;
+    hourlyMap.set(h, { hour: h, label, issued: 0, served: 0 });
+  }
+
+  const perServiceAcc = new Map<
+    string,
+    {
+      serviceId: string;
+      serviceName: string;
+      codePrefix: string;
+      served: number;
+      waiting: number;
+      skipped: number;
+      avgWaitSec: number;
+    }
+  >();
+
+  for (const svc of services) {
+    perServiceAcc.set(svc.id, {
+      serviceId: svc.id,
+      serviceName: svc.name,
+      codePrefix: svc.codePrefix,
+      served: 0,
+      waiting: 0,
+      skipped: 0,
+      avgWaitSec: svc.rollingAvgSec,
+    });
+  }
+
+  for (const t of todayTokens) {
+    const bucket = perServiceAcc.get(t.service_id);
+    const createdHour = getIstHour(t.created_at);
+    if (!hourlyMap.has(createdHour)) {
+      hourlyMap.set(createdHour, {
+        hour: createdHour,
+        label: `${String(createdHour).padStart(2, '0')}:00`,
+        issued: 0,
+        served: 0,
+      });
+    }
+    hourlyMap.get(createdHour)!.issued += 1;
+
+    if (t.status === 'SERVED') {
+      servedToday += 1;
+      if (bucket) bucket.served += 1;
+      const doneHour = getIstHour(t.completed_at || t.created_at);
+      if (hourlyMap.has(doneHour)) {
+        hourlyMap.get(doneHour)!.served += 1;
+      }
+      if (t.completed_at && (t.serving_started_at || t.called_at)) {
+        const startMs = parseTimestampMs(t.serving_started_at || t.called_at);
+        const endMs = parseTimestampMs(t.completed_at);
+        const sec = Math.max(30, Math.min(1800, Math.round((endMs - startMs) / 1000)));
+        totalServiceSec += sec;
+        durationSamples += 1;
+      }
+    } else if (t.status === 'WAITING') {
+      waitingNow += 1;
+      activeNow += 1;
+      if (bucket) bucket.waiting += 1;
+    } else if (t.status === 'CALLED' || t.status === 'SERVING') {
+      activeNow += 1;
+    } else if (t.status === 'SKIPPED') {
+      skippedOrNoShow += 1;
+      if (bucket) bucket.skipped += 1;
+    }
+  }
+
+  const avgServiceSec =
+    durationSamples > 0
+      ? Math.round(totalServiceSec / durationSamples)
+      : Math.round(
+          services.reduce((acc, s) => acc + s.rollingAvgSec, 0) / Math.max(1, services.length)
+        );
+
+  const concluded = servedToday + skippedOrNoShow;
+  const noShowRatePct = concluded > 0 ? Math.round((skippedOrNoShow / concluded) * 1000) / 10 : 0;
+
+  const hourlyTraffic = Array.from(hourlyMap.values()).sort((a, b) => a.hour - b.hour);
+  const serviceBreakdown = Array.from(perServiceAcc.values()).map((item) => ({
+    ...item,
+    avgWaitMin: Math.round((item.avgWaitSec / 60) * 10) / 10,
+    openCounters: serviceMap.get(item.serviceId)?.openCounters ?? 0,
+  }));
+
+  const { results: recentEvents } = await db
+    .prepare(
+      `SELECT
+         e.id, e.token_id, e.action, e.actor_id, e.metadata, e.created_at,
+         t.token_code, t.student_identifier,
+         s.name as service_name,
+         u.name as actor_name
+       FROM token_events e
+       JOIN tokens t ON t.id = e.token_id
+       JOIN services s ON s.id = t.service_id
+       LEFT JOIN users u ON u.id = e.actor_id
+       ORDER BY e.created_at DESC
+       LIMIT 25`
+    )
+    .all<{
+      id: string;
+      token_id: string;
+      action: TokenEventAction;
+      actor_id: string | null;
+      metadata: string | null;
+      created_at: string;
+      token_code: string;
+      student_identifier: string;
+      service_name: string;
+      actor_name: string | null;
+    }>();
+
+  return {
+    queueDate,
+    kpis: {
+      servedToday,
+      waitingNow,
+      activeNow,
+      avgServiceSec,
+      noShowRatePct,
+      totalIssuedToday: todayTokens.length,
+    },
+    hourlyTraffic,
+    serviceBreakdown,
+    recentEvents: recentEvents.map((e) => ({
+      id: e.id,
+      tokenId: e.token_id,
+      tokenCode: e.token_code,
+      studentIdentifier: e.student_identifier,
+      serviceName: e.service_name,
+      action: e.action,
+      actorName: e.actor_name ?? 'System / Student',
+      createdAt: e.created_at,
+      metadata: e.metadata ? safeJsonParse(e.metadata) : null,
+    })),
+  };
+}
+
+function safeJsonParse(raw: string): Record<string, unknown> | null {
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Seeds users, services, counters, and realistic IST demo activity for today
+ * if the database has no users yet (or forces full reseed when `force = true`).
+ */
+export async function seedCampusDatabase(
+  db: D1LikeDatabase,
+  force: boolean = false
+): Promise<{ seeded: boolean; queueDate: string }> {
+  const queueDate = getIstQueueDate();
+
+  if (!force) {
+    const existing = await db.prepare(`SELECT COUNT(*) as cnt FROM users`).first<{ cnt: number }>();
+    if (Number(existing?.cnt ?? 0) > 0) {
+      return { seeded: false, queueDate };
+    }
+  } else {
+    await db.prepare(`DELETE FROM token_events`).run();
+    await db.prepare(`DELETE FROM tokens`).run();
+    await db.prepare(`DELETE FROM counters`).run();
+    await db.prepare(`DELETE FROM services`).run();
+    await db.prepare(`DELETE FROM users`).run();
+  }
+
+  const adminHash = await hashPassword('Admin@123', 'a1b2c3d4e5f60718293a4b5c6d7e8f90');
+  const staff1Hash = await hashPassword('Staff@123', '11223344556677889900aabbccddeeff');
+  const staff2Hash = await hashPassword('Staff@123', 'ffeeddccbbaa00998877665544332211');
+
+  const users = [
+    ['usr_admin_1', 'Dr. Meera Deshmukh', 'admin@campus.edu', adminHash, 'ADMIN'],
+    ['usr_staff_1', 'Rohan Kulkarni', 'staff1@campus.edu', staff1Hash, 'STAFF'],
+    ['usr_staff_2', 'Ananya Nair', 'staff2@campus.edu', staff2Hash, 'STAFF'],
+  ];
+
+  for (const [id, name, email, hash, role] of users) {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)`
+      )
+      .bind(id, name, email, hash, role)
+      .run();
+  }
+
+  const services = [
+    [
+      'svc_doc',
+      'Document Verification',
+      'DOC',
+      'Admission transcripts, migration certificates, and semester marksheet attestation.',
+      210,
+      195,
+      '09:30 AM – 04:30 PM',
+      'Opens 09:30 AM IST',
+    ],
+    [
+      'svc_fee',
+      'Fee Payment',
+      'FEE',
+      'Tuition installment receipts, hostel fee challans, and exam form clearance.',
+      165,
+      150,
+      '09:30 AM – 03:30 PM',
+      'Opens 09:30 AM IST',
+    ],
+    [
+      'svc_bon',
+      'Bonafide Certificate',
+      'BON',
+      'Official bonafide letters for bank loans, passport applications, and internships.',
+      150,
+      140,
+      '10:00 AM – 04:00 PM',
+      'Resumes 02:00 PM IST',
+    ],
+    [
+      'svc_sch',
+      'Scholarship Desk',
+      'SCH',
+      'State merit scholarships, NSP renewal verification, and fee-waiver approvals.',
+      240,
+      225,
+      '10:30 AM – 02:30 PM',
+      'Tomorrow 10:30 AM IST',
+    ],
+  ];
+
+  for (const [id, name, prefix, desc, defSec, rollSec, hours, nextOpen] of services) {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO services
+         (id, name, code_prefix, description, default_service_sec, rolling_avg_sec, opening_hours, next_open_label, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+      )
+      .bind(id, name, prefix, desc, defSec, rollSec, hours, nextOpen)
+      .run();
+  }
+
+  const counters = [
+    ['cnt_1', 'Counter 1', 'svc_doc', 'usr_staff_1', 'OPEN'],
+    ['cnt_2', 'Counter 2', 'svc_fee', 'usr_staff_2', 'OPEN'],
+    ['cnt_3', 'Counter 3', 'svc_bon', null, 'PAUSED'],
+    ['cnt_4', 'Counter 4', 'svc_sch', null, 'CLOSED'],
+  ];
+
+  for (const [id, name, svcId, staffId, status] of counters) {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO counters (id, name, service_id, current_staff_id, status)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .bind(id, name, svcId, staffId, status)
+      .run();
+  }
+
+  // Seed realistic today's completed tokens across morning/midday IST hours for analytics & EMA
+  const historicalServed: Array<{
+    svcId: string;
+    prefix: string;
+    counterId: string;
+    staffId: string;
+    seq: number;
+    roll: string;
+    name: string;
+    hour: number;
+    minute: number;
+    durationSec: number;
+    status?: 'SERVED' | 'SKIPPED';
+  }> = [
+    { svcId: 'svc_doc', prefix: 'DOC', counterId: 'cnt_1', staffId: 'usr_staff_1', seq: 1, roll: 'CS23B014', name: 'Aarav Sharma', hour: 9, minute: 15, durationSec: 185 },
+    { svcId: 'svc_doc', prefix: 'DOC', counterId: 'cnt_1', staffId: 'usr_staff_1', seq: 2, roll: 'EC23B042', name: 'Priya Menon', hour: 9, minute: 40, durationSec: 210 },
+    { svcId: 'svc_doc', prefix: 'DOC', counterId: 'cnt_1', staffId: 'usr_staff_1', seq: 3, roll: 'ME22B009', name: 'Kabir Verma', hour: 10, minute: 20, durationSec: 175 },
+    { svcId: 'svc_doc', prefix: 'DOC', counterId: 'cnt_1', staffId: 'usr_staff_1', seq: 4, roll: 'CS24B118', name: 'Sneha Iyer', hour: 11, minute: 10, durationSec: 200 },
+    { svcId: 'svc_doc', prefix: 'DOC', counterId: 'cnt_1', staffId: 'usr_staff_1', seq: 5, roll: 'EE23B027', name: 'Devansh Joshi', hour: 12, minute: 5, durationSec: 190 },
+
+    { svcId: 'svc_fee', prefix: 'FEE', counterId: 'cnt_2', staffId: 'usr_staff_2', seq: 1, roll: 'CS22B088', name: 'Ishita Patel', hour: 9, minute: 25, durationSec: 140 },
+    { svcId: 'svc_fee', prefix: 'FEE', counterId: 'cnt_2', staffId: 'usr_staff_2', seq: 2, roll: 'IT23B055', name: 'Siddharth Rao', hour: 10, minute: 10, durationSec: 155 },
+    { svcId: 'svc_fee', prefix: 'FEE', counterId: 'cnt_2', staffId: 'usr_staff_2', seq: 3, roll: 'CE24B019', name: 'Neha Choudhary', hour: 10, minute: 48, durationSec: 135 },
+    { svcId: 'svc_fee', prefix: 'FEE', counterId: 'cnt_2', staffId: 'usr_staff_2', seq: 4, roll: 'EC22B064', name: 'Raghav Bansal', hour: 11, minute: 25, durationSec: 160 },
+    { svcId: 'svc_fee', prefix: 'FEE', counterId: 'cnt_2', staffId: 'usr_staff_2', seq: 5, roll: 'CS23B091', name: 'Tanvi Deshpande', hour: 11, minute: 52, durationSec: 148 },
+    { svcId: 'svc_fee', prefix: 'FEE', counterId: 'cnt_2', staffId: 'usr_staff_2', seq: 6, roll: 'ME23B073', name: 'Arjun Malhotra', hour: 12, minute: 30, durationSec: 152 },
+
+    { svcId: 'svc_bon', prefix: 'BON', counterId: 'cnt_3', staffId: 'usr_staff_1', seq: 1, roll: 'CS24B031', name: 'Diya Sen', hour: 10, minute: 15, durationSec: 130 },
+    { svcId: 'svc_bon', prefix: 'BON', counterId: 'cnt_3', staffId: 'usr_staff_1', seq: 2, roll: 'IT22B012', name: 'Pranav Gupta', hour: 11, minute: 35, durationSec: 145 },
+    { svcId: 'svc_bon', prefix: 'BON', counterId: 'cnt_3', staffId: 'usr_staff_1', seq: 3, roll: 'EE24B049', name: 'Meghna Reddy', hour: 13, minute: 15, durationSec: 128 },
+
+    { svcId: 'svc_sch', prefix: 'SCH', counterId: 'cnt_4', staffId: 'usr_staff_2', seq: 1, roll: 'CS23B077', name: 'Vivek Tiwari', hour: 11, minute: 18, durationSec: 230 },
+    { svcId: 'svc_sch', prefix: 'SCH', counterId: 'cnt_4', staffId: 'usr_staff_2', seq: 2, roll: 'CE23B005', name: 'Anjali Mishra', hour: 12, minute: 40, durationSec: 215 },
+  ];
+
+  let baseSort = Date.now() - 4 * 60 * 60 * 1000;
+  for (const item of historicalServed) {
+    const tId = `tkn_seed_${item.prefix.toLowerCase()}_${item.seq}`;
+    const code = formatTokenCode(item.prefix, item.seq);
+    const createdIso = istTimeToUtcIso(queueDate, item.hour, item.minute);
+    const createdMs = Date.parse(createdIso);
+    const calledIso = new Date(createdMs + 3 * 60 * 1000).toISOString();
+    const servingIso = new Date(createdMs + 3.5 * 60 * 1000).toISOString();
+    const doneIso = new Date(createdMs + (3.5 * 60 + item.durationSec) * 1000).toISOString();
+    baseSort += 10_000;
+
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO tokens (
+           id, token_code, sequence_number, queue_date, student_identifier, student_name,
+           service_id, counter_id, status, priority, requeue_count, sort_timestamp,
+           created_at, called_at, serving_started_at, completed_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SERVED', 0, 0, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        tId,
+        code,
+        item.seq,
+        queueDate,
+        item.roll,
+        item.name,
+        item.svcId,
+        item.counterId,
+        baseSort,
+        createdIso,
+        calledIso,
+        servingIso,
+        doneIso
+      )
+      .run();
+
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO token_events (id, token_id, action, actor_id, metadata, created_at)
+         VALUES (?, ?, 'SERVED', ?, ?, ?)`
+      )
+      .bind(
+        `evt_seed_${item.prefix.toLowerCase()}_${item.seq}`,
+        tId,
+        item.staffId,
+        JSON.stringify({ durationSec: item.durationSec, seeded: true }),
+        doneIso
+      )
+      .run();
+  }
+
+  // Seed 2 currently active tokens at Counter 1 (SERVING) & Counter 2 (CALLED) + waiting queue + 1 skipped
+  const now = Date.now();
+  const liveTokens: Array<{
+    id: string;
+    svcId: string;
+    prefix: string;
+    seq: number;
+    roll: string;
+    name: string;
+    counterId: string | null;
+    status: TokenStatus;
+    priority: number;
+    offsetMin: number;
+  }> = [
+    { id: 'tkn_live_doc_6', svcId: 'svc_doc', prefix: 'DOC', seq: 6, roll: 'CS24B008', name: 'Riya Kapoor', counterId: 'cnt_1', status: 'SERVING', priority: 0, offsetMin: -12 },
+    { id: 'tkn_live_doc_7', svcId: 'svc_doc', prefix: 'DOC', seq: 7, roll: 'EC24B051', name: 'Harshvardhan Jain', counterId: null, status: 'WAITING', priority: 0, offsetMin: -8 },
+    { id: 'tkn_live_doc_8', svcId: 'svc_doc', prefix: 'DOC', seq: 8, roll: 'ME24B022', name: 'Nandini Rao', counterId: null, status: 'WAITING', priority: 0, offsetMin: -5 },
+    { id: 'tkn_live_doc_9', svcId: 'svc_doc', prefix: 'DOC', seq: 9, roll: 'CS23B105', name: 'Karan Mehta', counterId: null, status: 'WAITING', priority: 0, offsetMin: -2 },
+
+    { id: 'tkn_live_fee_7', svcId: 'svc_fee', prefix: 'FEE', seq: 7, roll: 'IT24B033', name: 'Aditi Kulkarni', counterId: 'cnt_2', status: 'CALLED', priority: 0, offsetMin: -9 },
+    { id: 'tkn_live_fee_8', svcId: 'svc_fee', prefix: 'FEE', seq: 8, roll: 'CS24B062', name: 'Yashwant Singh', counterId: null, status: 'WAITING', priority: 1, offsetMin: -6 },
+    { id: 'tkn_live_fee_9', svcId: 'svc_fee', prefix: 'FEE', seq: 9, roll: 'EE23B018', name: 'Pooja Krishnan', counterId: null, status: 'WAITING', priority: 0, offsetMin: -4 },
+    { id: 'tkn_live_fee_10', svcId: 'svc_fee', prefix: 'FEE', seq: 10, roll: 'CE24B044', name: 'Manish Verma', counterId: 'cnt_2', status: 'SKIPPED', priority: 0, offsetMin: -3 },
+
+    { id: 'tkn_live_bon_4', svcId: 'svc_bon', prefix: 'BON', seq: 4, roll: 'CS23B039', name: 'Shruti Agarwal', counterId: null, status: 'WAITING', priority: 0, offsetMin: -7 },
+    { id: 'tkn_live_bon_5', svcId: 'svc_bon', prefix: 'BON', seq: 5, roll: 'EC23B084', name: 'Nikhil Bhat', counterId: null, status: 'WAITING', priority: 0, offsetMin: -3 },
+
+    { id: 'tkn_live_sch_3', svcId: 'svc_sch', prefix: 'SCH', seq: 3, roll: 'IT23B099', name: 'Farhan Siddiqui', counterId: null, status: 'WAITING', priority: 0, offsetMin: -6 },
+  ];
+
+  for (const t of liveTokens) {
+    const code = formatTokenCode(t.prefix, t.seq);
+    const createdMs = now + t.offsetMin * 60 * 1000;
+    const createdIso = new Date(createdMs).toISOString();
+    const calledIso =
+      t.status === 'CALLED' || t.status === 'SERVING' || t.status === 'SKIPPED'
+        ? new Date(now - 90 * 1000).toISOString()
+        : null;
+    const servingIso = t.status === 'SERVING' ? new Date(now - 60 * 1000).toISOString() : null;
+    const skippedIso = t.status === 'SKIPPED' ? new Date(now - 75 * 1000).toISOString() : null;
+
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO tokens (
+           id, token_code, sequence_number, queue_date, student_identifier, student_name,
+           service_id, counter_id, status, priority, requeue_count, sort_timestamp,
+           created_at, called_at, serving_started_at, skipped_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        t.id,
+        code,
+        t.seq,
+        queueDate,
+        t.roll,
+        t.name,
+        t.svcId,
+        t.counterId,
+        t.status,
+        t.priority,
+        createdMs,
+        createdIso,
+        calledIso,
+        servingIso,
+        skippedIso
+      )
+      .run();
+
+    const action: TokenEventAction =
+      t.status === 'SERVING'
+        ? 'SERVING'
+        : t.status === 'CALLED'
+        ? 'CALLED'
+        : t.status === 'SKIPPED'
+        ? 'SKIPPED'
+        : 'CREATED';
+
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO token_events (id, token_id, action, actor_id, metadata, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        `evt_live_${t.id}`,
+        t.id,
+        action,
+        t.counterId ? 'usr_staff_1' : null,
+        JSON.stringify({ tokenCode: code, priority: t.priority }),
+        createdIso
+      )
+      .run();
+  }
+
+  return { seeded: true, queueDate };
+}

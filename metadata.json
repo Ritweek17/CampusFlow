@@ -1,0 +1,6 @@
+{
+  "name": "CampusFlow",
+  "description": "Digital Queue & Token Management System for college campus offices with live QR check-in, staff counter controls, TV waiting board, and real-time analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

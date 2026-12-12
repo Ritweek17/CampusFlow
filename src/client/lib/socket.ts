@@ -1,0 +1,140 @@
+import { useEffect, useRef, useState } from 'react';
+import type { QueueWsMessage } from '../../worker/lib/types';
+
+export type SocketConnectionState = 'connected' | 'reconnecting' | 'offline';
+
+interface UseQueueSocketOptions {
+  rooms: string[];
+  enabled?: boolean;
+  onMessage: (msg: QueueWsMessage) => void;
+  onPollFallback: () => void;
+  pollIntervalMs?: number;
+}
+
+/**
+ * Connects to `/ws?room=...` with exponential-backoff reconnection
+ * AND a 15-second silent polling fallback for spotty campus Wi-Fi resilience.
+ */
+export function useQueueSocket({
+  rooms,
+  enabled = true,
+  onMessage,
+  onPollFallback,
+  pollIntervalMs = 15_000,
+}: UseQueueSocketOptions): SocketConnectionState {
+  const [state, setState] = useState<SocketConnectionState>('reconnecting');
+  const onMessageRef = useRef(onMessage);
+  const onPollRef = useRef(onPollFallback);
+
+  onMessageRef.current = onMessage;
+  onPollRef.current = onPollFallback;
+
+  const roomsKey = rooms.filter(Boolean).sort().join(',');
+
+  useEffect(() => {
+    if (!enabled || !roomsKey) {
+      setState('offline');
+      return;
+    }
+
+    let ws: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+    let pingTimer: number | null = null;
+    let disposed = false;
+    let attempt = 0;
+
+    const connect = () => {
+      if (disposed) return;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const params = new URLSearchParams();
+      for (const room of roomsKey.split(',')) {
+        params.append('room', room);
+      }
+      const wsUrl = `${protocol}//${window.location.host}/ws?${params.toString()}`;
+
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch {
+        scheduleReconnect();
+        return;
+      }
+
+      ws.onopen = () => {
+        if (disposed) return;
+        attempt = 0;
+        setState('connected');
+        // Sync immediately upon reconnect so no state changes were missed
+        onPollRef.current();
+
+        if (pingTimer) window.clearInterval(pingTimer);
+        pingTimer = window.setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send('ping');
+          }
+        }, 25_000);
+      };
+
+      ws.onmessage = (event) => {
+        if (disposed) return;
+        try {
+          const parsed = JSON.parse(String(event.data)) as QueueWsMessage | { type: 'pong' };
+          if (parsed && parsed.type !== 'pong') {
+            onMessageRef.current(parsed as QueueWsMessage);
+          }
+        } catch {
+          // ignore malformed frames
+        }
+      };
+
+      ws.onclose = () => {
+        if (disposed) return;
+        if (pingTimer) {
+          window.clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        setState('reconnecting');
+        scheduleReconnect();
+      };
+
+      ws.onerror = () => {
+        if (disposed) return;
+        try {
+          ws?.close();
+        } catch {
+          // ignore
+        }
+      };
+    };
+
+    const scheduleReconnect = () => {
+      if (disposed) return;
+      const delay = Math.min(15_000, 1000 * Math.pow(2, attempt));
+      attempt = Math.min(attempt + 1, 5);
+      reconnectTimer = window.setTimeout(connect, delay);
+    };
+
+    connect();
+
+    // 15-second silent polling fallback ensures state never goes stale
+    const pollTimer = window.setInterval(() => {
+      if (!disposed) {
+        onPollRef.current();
+      }
+    }, pollIntervalMs);
+
+    return () => {
+      disposed = true;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (pingTimer) window.clearInterval(pingTimer);
+      window.clearInterval(pollTimer);
+      try {
+        ws?.close();
+      } catch {
+        // ignore
+      }
+    };
+  }, [roomsKey, enabled, pollIntervalMs]);
+
+  return state;
+}

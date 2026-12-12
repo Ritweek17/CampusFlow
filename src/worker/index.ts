@@ -1,0 +1,109 @@
+import type {
+  D1Database,
+  DurableObjectNamespace,
+  ExecutionContext,
+  Fetcher,
+} from '@cloudflare/workers-types';
+import { createApiApp } from './app';
+import type {
+  AppBindings,
+  D1LikeDatabase,
+  QueueHubCoordinator,
+  QueueWsMessage,
+  TokenStatusDetail,
+} from './lib/types';
+
+export { QueueHub } from './durable/QueueHub';
+
+export interface WorkerEnv {
+  DB: D1Database;
+  QUEUE_HUB: DurableObjectNamespace;
+  ASSETS: Fetcher;
+  JWT_SECRET?: string;
+  CAMPUS_TIMEZONE?: string;
+}
+
+const apiApp = createApiApp();
+
+function createDurableObjectCoordinator(namespace: DurableObjectNamespace): QueueHubCoordinator {
+  const getStub = () => {
+    const id = namespace.idFromName('campus-global-hub');
+    return namespace.get(id);
+  };
+
+  return {
+    async callNext(counterId: string, actorId: string) {
+      const res = await getStub().fetch('https://queue-hub/internal/call-next', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ counterId, actorId }),
+      });
+      return (await res.json()) as
+        | { ok: true; token: TokenStatusDetail; counterName: string; serviceName: string }
+        | { ok: false; status: number; error: string };
+    },
+
+    async transferToken(tokenId: string, targetServiceId: string, actorId: string) {
+      const res = await getStub().fetch('https://queue-hub/internal/transfer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tokenId, targetServiceId, actorId }),
+      });
+      return (await res.json()) as
+        | {
+            ok: true;
+            token: TokenStatusDetail;
+            fromServiceId: string;
+            fromServiceName: string;
+            toServiceName: string;
+          }
+        | { ok: false; status: number; error: string };
+    },
+
+    async requeueToken(tokenId: string) {
+      const res = await getStub().fetch('https://queue-hub/internal/requeue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tokenId }),
+      });
+      return (await res.json()) as
+        | { ok: true; token: TokenStatusDetail }
+        | { ok: false; status: number; error: string };
+    },
+
+    async broadcast(rooms: string[], message: QueueWsMessage) {
+      await getStub().fetch('https://queue-hub/internal/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rooms, message }),
+      });
+    },
+  };
+}
+
+export default {
+  async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+
+    // WebSocket room connections go straight to the QueueHub Durable Object
+    if (url.pathname === '/ws') {
+      const id = env.QUEUE_HUB.idFromName('campus-global-hub');
+      const stub = env.QUEUE_HUB.get(id);
+      return stub.fetch(request as unknown as Parameters<typeof stub.fetch>[0]) as unknown as Promise<Response>;
+    }
+
+    // REST API handled by shared Hono app
+    if (url.pathname.startsWith('/api/')) {
+      const bindings: AppBindings = {
+        DB: env.DB as unknown as D1LikeDatabase,
+        QUEUE_HUB_CLIENT: createDurableObjectCoordinator(env.QUEUE_HUB),
+        JWT_SECRET: env.JWT_SECRET,
+        CAMPUS_TIMEZONE: env.CAMPUS_TIMEZONE,
+      };
+      return apiApp.fetch(request, bindings, ctx as unknown as never);
+    }
+
+    // Serve Vite SPA Static Assets
+    return env.ASSETS.fetch(request as unknown as Parameters<typeof env.ASSETS.fetch>[0]) as unknown as Promise<Response>;
+  },
+};

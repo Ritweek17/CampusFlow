@@ -1,0 +1,103 @@
+import type { Context, Next } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import type { AppBindings, AuthUser, UserRole } from '../lib/types';
+import { getJwtSecret, verifyJwt } from '../lib/crypto';
+
+export const AUTH_COOKIE_NAME = 'cf_session';
+
+export interface AppVariables {
+  user?: AuthUser;
+}
+
+export type AppContext = Context<{ Bindings: AppBindings; Variables: AppVariables }>;
+
+function isHttpsRequest(c: AppContext): boolean {
+  const proto = c.req.header('x-forwarded-proto') || '';
+  if (proto.toLowerCase().includes('https')) return true;
+  return c.req.url.startsWith('https://');
+}
+
+export function setAuthCookie(c: AppContext, jwt: string): void {
+  const secure = isHttpsRequest(c);
+  // In HTTPS preview iframes, SameSite=None; Secure; Partitioned keeps HttpOnly cookies working reliably;
+  // on plain local http://localhost, use SameSite=Lax so browsers accept the cookie.
+  if (secure) {
+    c.header(
+      'Set-Cookie',
+      `${AUTH_COOKIE_NAME}=${jwt}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${60 * 60 * 12}`,
+      { append: true }
+    );
+  } else {
+    setCookie(c, AUTH_COOKIE_NAME, jwt, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'Lax',
+      maxAge: 60 * 60 * 12,
+    });
+  }
+}
+
+export function clearAuthCookie(c: AppContext): void {
+  const secure = isHttpsRequest(c);
+  if (secure) {
+    c.header(
+      'Set-Cookie',
+      `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`,
+      { append: true }
+    );
+  } else {
+    deleteCookie(c, AUTH_COOKIE_NAME, { path: '/' });
+  }
+}
+
+export async function getAuthenticatedUser(c: AppContext): Promise<AuthUser | null> {
+  const cookieToken = getCookie(c, AUTH_COOKIE_NAME);
+  const authHeader = c.req.header('authorization');
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  const token = cookieToken || bearerToken;
+  if (!token) return null;
+
+  const secret = getJwtSecret(c.env?.JWT_SECRET);
+  return verifyJwt(token, secret);
+}
+
+/**
+ * Verifies same-origin or custom X-Requested-With header on cookie-authenticated mutations.
+ */
+function checkCsrfGuard(c: AppContext): boolean {
+  const method = c.req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+
+  const xRequestedWith = c.req.header('x-requested-with');
+  if (xRequestedWith === 'CampusFlow') return true;
+
+  const origin = c.req.header('origin');
+  const host = c.req.header('x-forwarded-host') || c.req.header('host');
+  if (!origin || !host) return true; // non-browser or same-origin fetch without Origin header
+  try {
+    const originHost = new URL(origin).host;
+    return originHost === host;
+  } catch {
+    return false;
+  }
+}
+
+export function requireAuth(roles?: UserRole[]) {
+  return async (c: AppContext, next: Next) => {
+    if (!checkCsrfGuard(c)) {
+      return c.json({ error: 'Cross-origin request rejected.' }, 403);
+    }
+
+    const user = await getAuthenticatedUser(c);
+    if (!user) {
+      return c.json({ error: 'Authentication required.' }, 401);
+    }
+
+    if (roles && roles.length > 0 && !roles.includes(user.role)) {
+      return c.json({ error: 'Insufficient permissions for this action.' }, 403);
+    }
+
+    c.set('user', user);
+    await next();
+  };
+}

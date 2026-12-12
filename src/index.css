@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-subtle: #F1F5F9;
+  --color-hairline: #E2E8F0;
+  --color-ink: #0F172A;
+  --color-ink-muted: #475569;
+  --color-brand: #2563EB;
+  --color-brand-hover: #1D4ED8;
+  --color-emerald-live: #059669;
+  --color-amber-pause: #D97706;
+  --color-rose-closed: #E11D48;
+  --color-navy-board: #0B1120;
+}
+
+:root {
+  --cf-canvas: #F8FAFC;
+  --cf-surface: #FFFFFF;
+  --cf-subtle: #F1F5F9;
+  --cf-border: #E2E8F0;
+  --cf-ink: #0F172A;
+  --cf-muted: #475569;
+  --cf-brand: #2563EB;
+  --cf-emerald: #059669;
+  --cf-amber: #D97706;
+  --cf-rose: #E11D48;
+  --cf-navy: #0B1120;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--cf-canvas);
+    color: var(--cf-ink);
+  }
+
+  h1, .font-editorial {
+    text-wrap: balance;
+    letter-spacing: -0.025em;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes call-flash {
+  0% {
+    background-color: #2563EB;
+    border-color: #60A5FA;
+    transform: scale(1.018);
+  }
+  40% {
+    background-color: #172554;
+    border-color: #3B82F6;
+    transform: scale(1.006);
+  }
+  100% {
+    background-color: #151F32;
+    border-color: #24324B;
+    transform: scale(1);
+  }
+}
+
+.animate-call-flash {
+  animation: call-flash 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-call-flash {
+    animation: none;
+  }
+}
+
+/* Dedicated print layout for Admin Printable QR Desk Poster */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-poster {
+    position: static !important;
+    display: flex !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 250mm !important;
+    margin: 0 !important;
+    padding: 20mm !important;
+    border: 2px solid #0F172A !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+  }
+}

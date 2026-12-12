@@ -1,0 +1,227 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { AppBindings } from '../lib/types';
+import type { AppVariables } from '../middleware/auth';
+import {
+  getAdminAnalytics,
+  listCountersWithDetails,
+  listServicesWithStats,
+  seedCampusDatabase,
+} from '../lib/db';
+import { generateId } from '../lib/crypto';
+import { requireAuth } from '../middleware/auth';
+
+const createServiceSchema = z.object({
+  name: z.string().trim().min(2, 'Service name is required.').max(60),
+  codePrefix: z
+    .string()
+    .trim()
+    .min(2, 'Code prefix must be 2–5 letters.')
+    .max(5)
+    .regex(/^[A-Za-z0-9]+$/, 'Prefix must be alphanumeric.'),
+  description: z.string().trim().max(240).optional().default(''),
+  defaultServiceSec: z.number().int().min(30).max(1800).optional().default(180),
+  openingHours: z.string().trim().max(80).optional().default('09:30 AM – 04:30 PM'),
+  nextOpenLabel: z.string().trim().max(80).optional().default('Opens 09:30 AM IST'),
+});
+
+const updateServiceSchema = z.object({
+  name: z.string().trim().min(2).max(60).optional(),
+  description: z.string().trim().max(240).optional(),
+  defaultServiceSec: z.number().int().min(30).max(1800).optional(),
+  openingHours: z.string().trim().max(80).optional(),
+  nextOpenLabel: z.string().trim().max(80).optional(),
+  isActive: z.boolean().optional(),
+  deskState: z.enum(['OPEN', 'PAUSED', 'CLOSED']).optional(),
+});
+
+const createCounterSchema = z.object({
+  name: z.string().trim().min(2, 'Counter name is required.').max(40),
+  serviceId: z.string().min(1, 'Service assignment is required.'),
+  status: z.enum(['OPEN', 'PAUSED', 'CLOSED']).optional().default('CLOSED'),
+});
+
+export const adminRoutes = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
+
+adminRoutes.use('*', requireAuth(['ADMIN']));
+
+adminRoutes.get('/services', async (c) => {
+  const services = await listServicesWithStats(c.env.DB, true);
+  return c.json({ services });
+});
+
+adminRoutes.post('/services', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = createServiceSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid service payload.' }, 400);
+  }
+
+  const prefix = parsed.data.codePrefix.toUpperCase();
+  const duplicate = await c.env.DB.prepare(
+    `SELECT id FROM services WHERE UPPER(code_prefix) = ? LIMIT 1`
+  )
+    .bind(prefix)
+    .first<{ id: string }>();
+
+  if (duplicate) {
+    return c.json({ error: `Code prefix "${prefix}" is already in use.` }, 409);
+  }
+
+  const id = generateId('svc');
+  await c.env.DB.prepare(
+    `INSERT INTO services
+       (id, name, code_prefix, description, default_service_sec, rolling_avg_sec, opening_hours, next_open_label, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+  )
+    .bind(
+      id,
+      parsed.data.name,
+      prefix,
+      parsed.data.description,
+      parsed.data.defaultServiceSec,
+      parsed.data.defaultServiceSec,
+      parsed.data.openingHours,
+      parsed.data.nextOpenLabel
+    )
+    .run();
+
+  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus'], { type: 'display:refresh' });
+  const services = await listServicesWithStats(c.env.DB, true);
+  return c.json({ service: services.find((s) => s.id === id), services }, 201);
+});
+
+adminRoutes.patch('/services/:id', async (c) => {
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const parsed = updateServiceSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid update payload.' }, 400);
+  }
+
+  const existing = await c.env.DB.prepare(`SELECT * FROM services WHERE id = ? LIMIT 1`)
+    .bind(id)
+    .first<{
+      id: string;
+      name: string;
+      description: string | null;
+      default_service_sec: number;
+      opening_hours: string | null;
+      next_open_label: string | null;
+      is_active: number;
+    }>();
+
+  if (!existing) {
+    return c.json({ error: 'Service not found.' }, 404);
+  }
+
+  const nextName = parsed.data.name ?? existing.name;
+  const nextDesc = parsed.data.description ?? existing.description ?? '';
+  const nextDef = parsed.data.defaultServiceSec ?? Number(existing.default_service_sec);
+  const nextHours = parsed.data.openingHours ?? existing.opening_hours ?? '09:30 AM – 04:30 PM';
+  const nextOpen = parsed.data.nextOpenLabel ?? existing.next_open_label ?? 'Opens 09:30 AM IST';
+  let nextActive =
+    parsed.data.isActive !== undefined ? (parsed.data.isActive ? 1 : 0) : Number(existing.is_active);
+
+  // Synchronize counter statuses when Admin toggles deskState directly from Services
+  if (parsed.data.deskState) {
+    await c.env.DB.prepare(`UPDATE counters SET status = ? WHERE service_id = ?`)
+      .bind(parsed.data.deskState, id)
+      .run();
+    if (parsed.data.deskState !== 'CLOSED' && parsed.data.isActive === undefined) {
+      nextActive = 1;
+    }
+  } else if (parsed.data.isActive === false) {
+    // Hiding a service also closes its counters so Admin and Student views never contradict
+    await c.env.DB.prepare(`UPDATE counters SET status = 'CLOSED' WHERE service_id = ?`)
+      .bind(id)
+      .run();
+  }
+
+  await c.env.DB.prepare(
+    `UPDATE services
+     SET name = ?, description = ?, default_service_sec = ?, opening_hours = ?, next_open_label = ?, is_active = ?
+     WHERE id = ?`
+  )
+    .bind(nextName, nextDesc, nextDef, nextHours, nextOpen, nextActive, id)
+    .run();
+
+  const services = await listServicesWithStats(c.env.DB, true);
+  const updatedService = services.find((s) => s.id === id);
+
+  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus', `service:${id}`], {
+    type: 'display:refresh',
+  });
+  if (updatedService) {
+    await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus', `service:${id}`], {
+      type: 'queue:updated',
+      serviceId: id,
+      waitingCount: updatedService.waitingCount,
+      rollingAvgSec: updatedService.rollingAvgSec,
+    });
+  }
+  return c.json({ service: updatedService, services });
+});
+
+adminRoutes.post('/counters', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = createCounterSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid counter payload.' }, 400);
+  }
+
+  const svc = await c.env.DB.prepare(`SELECT id FROM services WHERE id = ? LIMIT 1`)
+    .bind(parsed.data.serviceId)
+    .first<{ id: string }>();
+  if (!svc) {
+    return c.json({ error: 'Assigned service not found.' }, 404);
+  }
+
+  const id = generateId('cnt');
+  await c.env.DB.prepare(
+    `INSERT INTO counters (id, name, service_id, current_staff_id, status)
+     VALUES (?, ?, ?, NULL, ?)`
+  )
+    .bind(id, parsed.data.name, parsed.data.serviceId, parsed.data.status)
+    .run();
+
+  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus'], { type: 'display:refresh' });
+  const counters = await listCountersWithDetails(c.env.DB);
+  return c.json({ counter: counters.find((item) => item.id === id), counters }, 201);
+});
+
+adminRoutes.delete('/counters/:id', async (c) => {
+  const id = c.req.param('id');
+  const active = await c.env.DB.prepare(
+    `SELECT id, token_code FROM tokens WHERE counter_id = ? AND status IN ('CALLED', 'SERVING') LIMIT 1`
+  )
+    .bind(id)
+    .first<{ id: string; token_code: string }>();
+
+  if (active) {
+    return c.json(
+      {
+        error: `Cannot delete counter while actively serving token ${active.token_code}.`,
+      },
+      409
+    );
+  }
+
+  await c.env.DB.prepare(`UPDATE tokens SET counter_id = NULL WHERE counter_id = ?`).bind(id).run();
+  await c.env.DB.prepare(`DELETE FROM counters WHERE id = ?`).bind(id).run();
+
+  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus'], { type: 'display:refresh' });
+  const counters = await listCountersWithDetails(c.env.DB);
+  return c.json({ ok: true, counters });
+});
+
+adminRoutes.get('/analytics', async (c) => {
+  const analytics = await getAdminAnalytics(c.env.DB);
+  return c.json(analytics);
+});
+
+adminRoutes.post('/reseed', async (c) => {
+  const result = await seedCampusDatabase(c.env.DB, true);
+  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus'], { type: 'display:refresh' });
+  return c.json({ ok: true, ...result });
+});
