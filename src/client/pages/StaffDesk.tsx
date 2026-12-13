@@ -124,7 +124,8 @@ export function StaffDesk() {
 
   const socketState = useQueueSocket({
     rooms,
-    enabled: Boolean(user) && !user?.demo,
+    enabled: Boolean(user),
+    pollOnly: Boolean(user?.demo),
     onMessage: (msg) => {
       if (msg.type === 'queue:slot_freed') {
         pushToast('Slot Free — Queue Reopened', msg.message, 'success');
@@ -376,8 +377,8 @@ export function StaffDesk() {
     <Layout maxWidthClass="max-w-7xl">
       {user.demo && (
         <div className="mb-5 rounded-2xl border border-[#E8DFD3] bg-[#F5E7E0] px-4 py-3 text-sm text-[#85402F]">
-          <strong>Read-only demo workspace</strong>
-          <span className="ml-1">Showing sample queue data; live queues are untouched.</span>
+          <strong>Demo sandbox</strong>
+          <span className="ml-1">Full controls on sample queue data; live queues are untouched.</span>
         </div>
       )}
       {/* Staff Workspace Top Bar */}
@@ -410,7 +411,7 @@ export function StaffDesk() {
                   <button
                     key={st}
                     type="button"
-                    disabled={user.demo || busyAction !== null}
+                    disabled={busyAction !== null}
                     onClick={() => handleStatusChange(st)}
                     className={`rounded-full px-3.5 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap ${
                       active
@@ -573,7 +574,7 @@ export function StaffDesk() {
                     {activeToken.status === 'CALLED' && (
                       <button
                         type="button"
-                        disabled={user.demo || busyAction !== null}
+                        disabled={busyAction !== null}
                         onClick={() => handleTokenTransition('SERVING')}
                         className="flex min-h-[50px] items-center justify-between rounded-2xl bg-[#A5543D] px-4 py-3 text-sm font-medium text-white hover:bg-[#85402F] disabled:opacity-60 transition-colors"
                       >
@@ -589,7 +590,7 @@ export function StaffDesk() {
 
                     <button
                       type="button"
-                      disabled={user.demo || busyAction !== null}
+                      disabled={busyAction !== null}
                       onClick={() => handleTokenTransition('SERVED')}
                       className={`flex min-h-[50px] items-center justify-between rounded-2xl px-4 py-3 text-sm font-medium text-white disabled:opacity-60 transition-colors ${
                         activeToken.status === 'SERVING' &&
@@ -610,7 +611,7 @@ export function StaffDesk() {
                     {selectedCounter.status === 'OPEN' && waitingQueue.length > 0 && (
                       <button
                         type="button"
-                        disabled={user.demo || busyAction !== null}
+                        disabled={busyAction !== null}
                         onClick={handleServeAndCallNext}
                         className={`flex min-h-[50px] items-center justify-between rounded-2xl bg-[#A5543D] px-4 py-3 text-sm font-medium text-white hover:bg-[#85402F] disabled:opacity-60 transition-colors ${
                           activeToken.status === 'CALLED' ? 'sm:col-span-2' : ''
@@ -628,7 +629,7 @@ export function StaffDesk() {
 
                     <button
                       type="button"
-                      disabled={user.demo || busyAction !== null}
+                      disabled={busyAction !== null}
                       onClick={() => handleTokenTransition('SKIPPED')}
                       className="flex min-h-[48px] items-center justify-between rounded-2xl bg-[#FAF4E8] px-4 py-2.5 text-sm font-medium text-[#8C5A14] hover:bg-[#F3E6CC] disabled:opacity-60 transition-colors"
                     >
@@ -641,7 +642,7 @@ export function StaffDesk() {
 
                     <button
                       type="button"
-                      disabled={user.demo || busyAction !== null || eligibleTransferServices.length === 0}
+                      disabled={busyAction !== null || eligibleTransferServices.length === 0}
                       onClick={openTransferModal}
                       className="flex min-h-[48px] items-center justify-between rounded-2xl border border-[#E8DFD3] bg-[#F7F3ED] px-4 py-2.5 text-sm font-medium text-[#29251F] hover:bg-[#F5E7E0] disabled:opacity-50 transition-colors"
                     >
@@ -676,7 +677,6 @@ export function StaffDesk() {
                       type="button"
                       disabled={
                         busyAction !== null ||
-                        user.demo ||
                         selectedCounter.status !== 'OPEN' ||
                         waitingQueue.length === 0
                       }

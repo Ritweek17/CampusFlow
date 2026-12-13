@@ -7,6 +7,7 @@ export type SocketConnectionState = 'connected' | 'reconnecting' | 'offline';
 interface UseQueueSocketOptions {
   rooms: string[];
   enabled?: boolean;
+  pollOnly?: boolean;
   onMessage: (msg: QueueWsMessage) => void;
   onPollFallback: () => void;
   pollIntervalMs?: number;
@@ -20,6 +21,7 @@ interface UseQueueSocketOptions {
 export function useQueueSocket({
   rooms,
   enabled = true,
+  pollOnly = false,
   onMessage,
   onPollFallback,
   pollIntervalMs = 3_000,
@@ -116,7 +118,11 @@ export function useQueueSocket({
       reconnectTimer = window.setTimeout(connect, delay);
     };
 
-    connect();
+    if (pollOnly) {
+      setState('offline');
+    } else {
+      connect();
+    }
 
     // Instant cross-tab, focus, and tab-visibility sync
     const unsubscribeCrossTab = subscribeCrossTabSync(() => {
@@ -144,7 +150,7 @@ export function useQueueSocket({
         // ignore
       }
     };
-  }, [roomsKey, enabled, pollIntervalMs]);
+  }, [roomsKey, enabled, pollOnly, pollIntervalMs]);
 
   return state;
 }

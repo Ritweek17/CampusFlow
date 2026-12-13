@@ -26,18 +26,6 @@ export function createApiApp() {
     return c.json({ error: 'Internal server error.' }, 500);
   });
 
-  app.use('/api/*', async (c, next) => {
-    const user = await getAuthenticatedUser(c);
-    if (user?.demo && c.req.method !== 'GET' && c.req.method !== 'HEAD') {
-      if (c.req.path === '/api/auth/logout') {
-        await next();
-        return;
-      }
-      return c.json({ error: 'Demo accounts are read-only.' }, 403);
-    }
-    await next();
-  });
-
   app.get('/api/health', async (c) => {
     try {
       const row = await c.env.DB.prepare(`SELECT COUNT(*) as services FROM services`).first<{

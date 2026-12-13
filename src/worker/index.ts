@@ -36,15 +36,20 @@ const apiApp = createApiApp();
 let ensuredInitialSeed = false;
 let ensuredDemoSeed = false;
 
-function createDurableObjectCoordinator(namespace: DurableObjectNamespace): QueueHubCoordinator {
+function createDurableObjectCoordinator(
+  namespace: DurableObjectNamespace,
+  demoSession = false
+): QueueHubCoordinator {
   const getStub = () => {
     const id = namespace.idFromName('campus-global-hub');
     return namespace.get(id);
   };
+  const internalPath = (path: string) =>
+    demoSession ? `/internal/demo${path.slice('/internal'.length)}` : path;
 
   return {
     async callNext(counterId: string, actorId: string) {
-      const res = await getStub().fetch('https://queue-hub/internal/call-next', {
+      const res = await getStub().fetch(`https://queue-hub${internalPath('/internal/call-next')}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ counterId, actorId }),
@@ -55,7 +60,7 @@ function createDurableObjectCoordinator(namespace: DurableObjectNamespace): Queu
     },
 
     async transferToken(tokenId: string, targetServiceId: string, actorId: string) {
-      const res = await getStub().fetch('https://queue-hub/internal/transfer', {
+      const res = await getStub().fetch(`https://queue-hub${internalPath('/internal/transfer')}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tokenId, targetServiceId, actorId }),
@@ -75,7 +80,7 @@ function createDurableObjectCoordinator(namespace: DurableObjectNamespace): Queu
     },
 
     async requeueToken(tokenId: string) {
-      const res = await getStub().fetch('https://queue-hub/internal/requeue', {
+      const res = await getStub().fetch(`https://queue-hub${internalPath('/internal/requeue')}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tokenId }),
@@ -86,6 +91,7 @@ function createDurableObjectCoordinator(namespace: DurableObjectNamespace): Queu
     },
 
     async broadcast(rooms: string[], message: QueueWsMessage) {
+      if (demoSession) return;
       await getStub().fetch('https://queue-hub/internal/broadcast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -145,7 +151,7 @@ export default {
       const bindings: AppBindings = {
         DB: db,
         DEMO_DB: demoDb,
-        QUEUE_HUB_CLIENT: createDurableObjectCoordinator(env.QUEUE_HUB),
+        QUEUE_HUB_CLIENT: createDurableObjectCoordinator(env.QUEUE_HUB, isDemoUser),
         JWT_SECRET: env.JWT_SECRET,
         CAMPUS_TIMEZONE: env.CAMPUS_TIMEZONE,
         DEMO_SEED_ENABLED: env.DEMO_SEED_ENABLED,

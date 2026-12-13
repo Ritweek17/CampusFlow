@@ -28,4 +28,4 @@ The local MP4 source is `public/brag/brag.mp4`.
 
 ## Showcase demo accounts
 
-The Staff and Admin sign-in screens offer one-click demo sessions. These use the separate `campusflow-demo-db` D1 binding, which is initialized with synthetic queue data on the first demo login. Demo sessions are read-only and do not connect to the live QueueHub. Keep `DEMO_ACCESS_ENABLED` set to `true` only when the public showcase should offer demo sign-in.
+The Staff and Admin sign-in screens offer one-click demo sessions. These use the separate `campusflow-demo-db` D1 binding, which is initialized with synthetic queue data on the first demo login. Queue and admin actions run against the demo database through isolated QueueHub operations; demo events are not broadcast to the live campus display. Keep `DEMO_ACCESS_ENABLED` set to `true` only when the public showcase should offer demo sign-in.

@@ -12,6 +12,7 @@ import {
 
 export interface QueueHubEnv {
   DB: D1Database;
+  DEMO_DB?: D1Database;
 }
 
 /**
@@ -57,10 +58,16 @@ export class QueueHub {
       } as ResponseInit & { webSocket: CFWebSocket });
     }
 
-    const db = this.env.DB as unknown as D1LikeDatabase;
+    const demoOperation = url.pathname.startsWith('/internal/demo/');
+    const dbBinding = demoOperation ? this.env.DEMO_DB : this.env.DB;
+    if (!dbBinding) return new Response('Demo database is not configured', { status: 503 });
+    const db = dbBinding as unknown as D1LikeDatabase;
+    const operationPath = demoOperation
+      ? url.pathname.replace('/internal/demo', '/internal')
+      : url.pathname;
 
     // 2. Serialized atomic queue operations
-    if (request.method === 'POST' && url.pathname === '/internal/call-next') {
+    if (request.method === 'POST' && operationPath === '/internal/call-next') {
       const { counterId, actorId } = (await request.json()) as {
         counterId: string;
         actorId: string;
@@ -71,7 +78,7 @@ export class QueueHub {
       return Response.json(result);
     }
 
-    if (request.method === 'POST' && url.pathname === '/internal/transfer') {
+    if (request.method === 'POST' && operationPath === '/internal/transfer') {
       const { tokenId, targetServiceId, actorId } = (await request.json()) as {
         tokenId: string;
         targetServiceId: string;
@@ -83,7 +90,7 @@ export class QueueHub {
       return Response.json(result);
     }
 
-    if (request.method === 'POST' && url.pathname === '/internal/requeue') {
+    if (request.method === 'POST' && operationPath === '/internal/requeue') {
       const { tokenId } = (await request.json()) as { tokenId: string };
       const result = await this.ctx.blockConcurrencyWhile(() =>
         executeRequeueToken(db, tokenId)

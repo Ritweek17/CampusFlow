@@ -23,6 +23,12 @@
 			"database_name": "campusflow-db",
 			"migrations_dir": "migrations",
 			"database_id": "884dd412-b80d-4a5f-bf31-22f3b2625900"
+		},
+		{
+			"binding": "DEMO_DB",
+			"database_name": "campusflow-demo-db",
+			"database_id": "9d07253e-586f-4dc0-9abc-b75df564fbab",
+			"migrations_dir": "migrations"
 		}
 	],
 	"durable_objects": {

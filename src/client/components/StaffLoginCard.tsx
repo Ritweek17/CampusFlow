@@ -120,10 +120,10 @@ export function StaffLoginCard({
         <div className="flex items-center justify-between gap-3">
           <p className="font-medium text-[#29251F]">Demo accounts</p>
           <span className="rounded-full bg-[#F5E7E0] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#85402F]">
-            Read-only sandbox
+            Isolated sandbox
           </span>
         </div>
-        <p className="mt-1">One click opens a sample workspace. Demo activity cannot change live queues.</p>
+        <p className="mt-1">One click opens a fully interactive sample workspace. Changes stay separate from live queues.</p>
         <div className="mt-3 space-y-1.5">
           {requiredRole !== 'ADMIN' && <>
             <button type="button" disabled={loading} onClick={() => handleDemoLogin('staff1')} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-[#F7F3ED] px-3.5 py-2.5 text-left transition-colors hover:bg-[#F5E7E0] disabled:opacity-60">
