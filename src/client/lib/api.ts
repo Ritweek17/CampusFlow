@@ -59,6 +59,7 @@ export class ApiError extends Error {
 // Held strictly in JS module memory (never written to localStorage/sessionStorage)
 // so embedded iframes with strict cookie policies stay authenticated throughout the SPA session.
 let inMemoryBearerToken: string | null = null;
+let authEpoch = 0;
 const inFlightGets = new Map<string, Promise<unknown>>();
 
 async function executeRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -98,6 +99,7 @@ async function executeRequest<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     if (res.status === 401 && path !== '/api/auth/login') {
       inMemoryBearerToken = null;
+      authEpoch += 1;
     }
     const message =
       data && typeof data.error === 'string'
@@ -119,14 +121,15 @@ async function executeRequest<T>(path: string, init?: RequestInit): Promise<T> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? 'GET').toUpperCase();
   if (method === 'GET') {
-    const existing = inFlightGets.get(path);
+    const cacheKey = `${authEpoch}:${path}`;
+    const existing = inFlightGets.get(cacheKey);
     if (existing) {
       return existing as Promise<T>;
     }
     const pending = executeRequest<T>(path, init).finally(() => {
-      inFlightGets.delete(path);
+      inFlightGets.delete(cacheKey);
     });
-    inFlightGets.set(path, pending);
+    inFlightGets.set(cacheKey, pending);
     return pending;
   }
   return executeRequest<T>(path, init);
@@ -147,11 +150,24 @@ export const api = {
     });
     if (typeof res.token === 'string' && res.token.length > 0) {
       inMemoryBearerToken = res.token;
+      authEpoch += 1;
+    }
+    return { user: res.user };
+  },
+  loginDemo: async (role: 'admin' | 'staff1' | 'staff2') => {
+    const res = await request<{ user: AuthUser; token?: string }>('/api/auth/demo-login', {
+      method: 'POST',
+      body: JSON.stringify({ role }),
+    });
+    if (typeof res.token === 'string' && res.token.length > 0) {
+      inMemoryBearerToken = res.token;
+      authEpoch += 1;
     }
     return { user: res.user };
   },
   logout: async () => {
     inMemoryBearerToken = null;
+    authEpoch += 1;
     return request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
   },
   getMe: () => request<{ user: AuthUser | null }>('/api/auth/me'),

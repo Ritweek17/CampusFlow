@@ -14,21 +14,21 @@ interface StaffLoginCardProps {
 const DEMO_ACCOUNTS = [
   {
     label: 'Admin · Dr. Meera Deshmukh',
-    email: 'admin@campus.edu',
-    password: 'Admin@123',
+    email: 'admin-demo@campusflow.test',
     role: 'ADMIN' as const,
+    demoRole: 'admin' as const,
   },
   {
     label: 'Staff 1 · Rohan Kulkarni',
-    email: 'staff1@campus.edu',
-    password: 'Staff@123',
+    email: 'staff1-demo@campusflow.test',
     role: 'STAFF' as const,
+    demoRole: 'staff1' as const,
   },
   {
     label: 'Staff 2 · Ananya Nair',
-    email: 'staff2@campus.edu',
-    password: 'Staff@123',
+    email: 'staff2-demo@campusflow.test',
     role: 'STAFF' as const,
+    demoRole: 'staff2' as const,
   },
 ];
 
@@ -48,7 +48,8 @@ export function StaffLoginCard({
   const signInWithCredentials = async (
     targetEmail: string,
     targetPassword: string,
-    isQuickDemo: boolean
+    isQuickDemo: boolean,
+    demoRole?: 'admin' | 'staff1' | 'staff2'
   ) => {
     setError(null);
     setLoading(true);
@@ -56,7 +57,9 @@ export function StaffLoginCard({
       setQuickSigningEmail(targetEmail);
     }
     try {
-      const { user } = await api.login(targetEmail.trim(), targetPassword);
+      const { user } = isQuickDemo && demoRole
+        ? await api.loginDemo(demoRole)
+        : await api.login(targetEmail.trim(), targetPassword);
       if (requiredRole === 'ADMIN' && user.role !== 'ADMIN') {
         if (isQuickDemo) {
           navigate('/staff');
@@ -79,11 +82,11 @@ export function StaffLoginCard({
     await signInWithCredentials(email, password, false);
   };
 
-  const handleQuickLogin = async (demoEmail: string, demoPassword: string) => {
+  const handleQuickLogin = async (account: (typeof DEMO_ACCOUNTS)[number]) => {
     if (loading) return;
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    await signInWithCredentials(demoEmail, demoPassword, true);
+    setEmail(account.email);
+    setPassword('');
+    await signInWithCredentials(account.email, '', true, account.demoRole);
   };
 
   return (
@@ -157,7 +160,7 @@ export function StaffLoginCard({
                 key={acct.email}
                 type="button"
                 disabled={loading}
-                onClick={() => handleQuickLogin(acct.email, acct.password)}
+                onClick={() => handleQuickLogin(acct)}
                 className="flex w-full items-center justify-between rounded-xl bg-[#F8F8F6] px-3.5 py-2.5 text-left hover:bg-[#EDF3F0] disabled:opacity-60 transition-colors"
               >
                 <span className="font-medium text-[#141413]">{acct.label}</span>

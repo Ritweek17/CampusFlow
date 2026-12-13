@@ -66,7 +66,7 @@ export async function getAuthenticatedUserFromRequest(
     ?.slice(AUTH_COOKIE_NAME.length + 1);
   const authHeader = request.headers.get('authorization');
   const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
-  const token = cookieToken || bearerToken;
+  const token = bearerToken || cookieToken;
   if (!token) return null;
 
   const secret = getJwtSecret(jwtSecret);

@@ -271,7 +271,11 @@ adminRoutes.get('/analytics', async (c) => {
 });
 
 adminRoutes.post('/reseed', async (c) => {
-  const result = await seedCampusDatabase(c.env.DB, true);
+  const demoSession = c.get('user')?.demo === true;
+  if (!demoSession && c.env.DEMO_SEED_ENABLED !== 'true') {
+    return c.json({ error: 'Demo reseeding is disabled in this deployment.' }, 403);
+  }
+  const result = await seedCampusDatabase(c.env.DB, true, { demoData: demoSession });
   const { results: svcRows } = await c.env.DB.prepare(`SELECT id FROM services`).all<{ id: string }>();
   const rooms = ['display:campus', ...svcRows.map((s) => `service:${s.id}`)];
   await c.env.QUEUE_HUB_CLIENT.broadcast(rooms, { type: 'display:refresh' });

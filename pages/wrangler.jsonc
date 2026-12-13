@@ -10,7 +10,8 @@
 		{
 			"binding": "DB",
 			"database_name": "campusflow-db",
-			"database_id": "884dd412-b80d-4a5f-bf31-22f3b2625900"
+			"database_id": "884dd412-b80d-4a5f-bf31-22f3b2625900",
+			"migrations_dir": "../migrations"
 		},
 		{
 			"binding": "DEMO_DB",
