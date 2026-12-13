@@ -42,7 +42,7 @@ export const CapacityMeter: React.FC<CapacityMeterProps> = ({
       : 'bg-[#A66E1B]'
     : variant === 'dark'
     ? 'bg-[#4FA68B]'
-    : 'bg-[#2C5F4F]';
+    : 'bg-[#A5543D]';
 
   const trackColorClass =
     variant === 'dark' ? 'bg-white/[0.08]' : 'bg-[#ECECE7]';

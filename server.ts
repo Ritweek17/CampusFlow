@@ -59,6 +59,7 @@ async function startServer() {
     QUEUE_HUB_CLIENT: queueHub,
     JWT_SECRET: process.env.JWT_SECRET,
     CAMPUS_TIMEZONE: process.env.CAMPUS_TIMEZONE || 'Asia/Kolkata',
+    DEMO_SEED_ENABLED: process.env.DEMO_SEED_ENABLED || (IS_PROD ? 'false' : 'true'),
   };
 
   const honoListener = getRequestListener((req) => apiApp.fetch(req, bindings));

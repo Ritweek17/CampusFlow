@@ -117,23 +117,23 @@ export const QuickJoinModal: React.FC<QuickJoinModalProps> = ({
       aria-modal="true"
       aria-labelledby="quick-join-title"
       onClick={() => !submitting && onClose()}
-      className="cf-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#141413]/45 p-0 sm:items-center sm:p-4 backdrop-blur-xs"
+      className="cf-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#29251F]/45 p-0 sm:items-center sm:p-4 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cf-sheet-in w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[#E8E8E3] bg-white p-6 shadow-2xl"
+        className="cf-sheet-in w-full max-w-md rounded-t-3xl sm:rounded-3xl border border-[#E8DFD3] bg-white p-6 shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#EFEFEA] pb-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[#F0E9DE] pb-4">
           <div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-              <span className="rounded-md bg-[#F2F2EE] px-2 py-0.5 font-semibold text-[#141413]">
+              <span className="rounded-md bg-[#F1EBE2] px-2 py-0.5 font-semibold text-[#29251F]">
                 {service.codePrefix}
               </span>
               <StatusPill status={service.deskState} />
             </div>
             <h2
               id="quick-join-title"
-              className="mt-2 font-display text-xl font-semibold text-[#141413]"
+              className="mt-2 font-display text-xl font-semibold text-[#29251F]"
             >
               {service.name}
             </h2>
@@ -143,7 +143,7 @@ export const QuickJoinModal: React.FC<QuickJoinModalProps> = ({
             disabled={submitting}
             onClick={onClose}
             aria-label="Close Quick Join"
-            className="rounded-full p-1.5 text-[#6E6E68] hover:bg-[#F2F2EE] transition-colors"
+            className="rounded-full p-1.5 text-[#756E63] hover:bg-[#F1EBE2] transition-colors"
           >
             <X className="h-5 w-5" />
           </button>
@@ -152,7 +152,7 @@ export const QuickJoinModal: React.FC<QuickJoinModalProps> = ({
         {/* Live Context Summary */}
         <div className="mt-4 space-y-3">
           {isClosed ? (
-            <div className="flex items-start gap-2 rounded-2xl bg-[#EDF3F0] p-3.5 text-xs text-[#2C5F4F]">
+            <div className="flex items-start gap-2 rounded-2xl bg-[#F5E7E0] p-3.5 text-xs text-[#A5543D]">
               <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 Desk is closed right now. Your token will be reserved for{' '}
@@ -168,14 +168,14 @@ export const QuickJoinModal: React.FC<QuickJoinModalProps> = ({
               </span>
             </div>
           ) : (
-            <div className="flex items-center justify-between rounded-2xl bg-[#F8F8F6] px-4 py-3 text-xs">
-              <span className="text-[#6E6E68]">
-                <strong className="font-mono font-semibold tabular-nums text-[#141413]">
+            <div className="flex items-center justify-between rounded-2xl bg-[#F7F3ED] px-4 py-3 text-xs">
+              <span className="text-[#756E63]">
+                <strong className="font-mono font-semibold tabular-nums text-[#29251F]">
                   {service.waitingCount}
                 </strong>{' '}
                 waiting · {formatEta(service.estimatedWaitSec)}
               </span>
-              <span className="font-mono font-semibold tabular-nums text-[#2C5F4F]">
+              <span className="font-mono font-semibold tabular-nums text-[#A5543D]">
                 Turn {formatEstimatedTurnTime(service.estimatedWaitSec, nowMs)}
               </span>
             </div>
@@ -192,14 +192,14 @@ export const QuickJoinModal: React.FC<QuickJoinModalProps> = ({
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="quick-join-id" className="block text-xs font-medium text-[#141413]">
+              <label htmlFor="quick-join-id" className="block text-xs font-medium text-[#29251F]">
                 Roll Number or Phone <span className="text-[#B83737]">*</span>
               </label>
               {wasAutofilled && (
                 <button
                   type="button"
                   onClick={handleClearSaved}
-                  className="text-[11px] font-medium text-[#6E6E68] hover:text-[#141413] underline underline-offset-2"
+                  className="text-[11px] font-medium text-[#756E63] hover:text-[#29251F] underline underline-offset-2"
                 >
                   Clear saved
                 </button>
@@ -216,13 +216,13 @@ export const QuickJoinModal: React.FC<QuickJoinModalProps> = ({
               placeholder="e.g., CS24B042 or 9876543210"
               value={studentIdentifier}
               onChange={(e) => setStudentIdentifier(e.target.value)}
-              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2 font-mono text-sm text-[#141413] placeholder:font-sans placeholder:text-[#9A9A92] focus:border-[#141413] focus:bg-white focus:outline-none"
+              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8DFD3] bg-[#F7F3ED] px-3.5 py-2 font-mono text-sm text-[#29251F] placeholder:font-sans placeholder:text-[#A79D8F] focus:border-[#29251F] focus:bg-white focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="quick-join-name" className="block text-xs font-medium text-[#141413]">
-              Student Name <span className="font-normal text-[#6E6E68]">(Optional)</span>
+            <label htmlFor="quick-join-name" className="block text-xs font-medium text-[#29251F]">
+              Student Name <span className="font-normal text-[#756E63]">(Optional)</span>
             </label>
             <input
               id="quick-join-name"
@@ -231,7 +231,7 @@ export const QuickJoinModal: React.FC<QuickJoinModalProps> = ({
               placeholder="e.g., Aanya Deshmukh"
               value={studentName}
               onChange={(e) => setStudentName(e.target.value)}
-              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2 text-sm text-[#141413] placeholder:font-sans placeholder:text-[#9A9A92] focus:border-[#141413] focus:bg-white focus:outline-none"
+              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8DFD3] bg-[#F7F3ED] px-3.5 py-2 text-sm text-[#29251F] placeholder:font-sans placeholder:text-[#A79D8F] focus:border-[#29251F] focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -246,10 +246,10 @@ export const QuickJoinModal: React.FC<QuickJoinModalProps> = ({
             disabled={submitting || isFull}
             className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-white disabled:opacity-60 transition-colors ${
               isClosed
-                ? 'bg-[#2C5F4F] hover:bg-[#224B3E]'
+                ? 'bg-[#A5543D] hover:bg-[#85402F]'
                 : isPaused
                 ? 'bg-[#A66E1B] hover:bg-[#8C5A14]'
-                : 'bg-[#141413] hover:bg-[#2C5F4F]'
+                : 'bg-[#29251F] hover:bg-[#A5543D]'
             }`}
           >
             {isClosed ? (

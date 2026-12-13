@@ -350,7 +350,7 @@ export function StaffDesk() {
   if (authChecking) {
     return (
       <Layout>
-        <div className="mx-auto h-72 max-w-md animate-pulse rounded-3xl border border-[#E8E8E3] bg-white p-8" />
+        <div className="mx-auto h-72 max-w-md animate-pulse rounded-3xl border border-[#E8DFD3] bg-white p-8" />
       </Layout>
     );
   }
@@ -377,10 +377,10 @@ export function StaffDesk() {
       {/* Staff Workspace Top Bar */}
       <div className="flex flex-col gap-4 pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="flex items-center gap-2 text-xs font-medium text-[#6E6E68]">
+          <p className="flex items-center gap-2 text-xs font-medium text-[#756E63]">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                socketState === 'connected' ? 'bg-[#2C5F4F]' : 'bg-[#A66E1B]'
+                socketState === 'connected' ? 'bg-[#A5543D]' : 'bg-[#A66E1B]'
               }`}
               aria-hidden="true"
             />
@@ -390,14 +390,14 @@ export function StaffDesk() {
             </span>
             <span>Operator: {user.name}</span>
           </p>
-          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-[#141413] sm:text-4xl">
+          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight text-[#29251F] sm:text-4xl">
             Counter Control Desk
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           {selectedCounter && (
-            <div className="flex items-center gap-1 rounded-full border border-[#E8E8E3] bg-white p-1">
+            <div className="flex items-center gap-1 rounded-full border border-[#E8DFD3] bg-white p-1">
               {(['OPEN', 'PAUSED', 'CLOSED'] as CounterStatus[]).map((st) => {
                 const active = selectedCounter.status === st;
                 return (
@@ -409,11 +409,11 @@ export function StaffDesk() {
                     className={`rounded-full px-3.5 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap ${
                       active
                         ? st === 'OPEN'
-                          ? 'bg-[#2C5F4F] text-white'
+                          ? 'bg-[#A5543D] text-white'
                           : st === 'PAUSED'
                           ? 'bg-[#A66E1B] text-white'
                           : 'bg-[#B83737] text-white'
-                        : 'text-[#6E6E68] hover:text-[#141413]'
+                        : 'text-[#756E63] hover:text-[#29251F]'
                     }`}
                   >
                     {st}
@@ -426,7 +426,7 @@ export function StaffDesk() {
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-4 py-2 text-xs font-medium text-[#141413] hover:bg-[#F2F2EE] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DFD3] bg-white px-4 py-2 text-xs font-medium text-[#29251F] hover:bg-[#F1EBE2] transition-colors whitespace-nowrap"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign Out
@@ -445,8 +445,8 @@ export function StaffDesk() {
               onClick={() => setSelectedCounterId(counter.id)}
               className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 text-left transition-colors ${
                 isSelected
-                  ? 'border-[#141413] bg-[#141413] text-white'
-                  : 'border-[#E8E8E3] bg-white text-[#141413] hover:border-[#C9DBD3]'
+                  ? 'border-[#29251F] bg-[#29251F] text-white'
+                  : 'border-[#E8DFD3] bg-white text-[#29251F] hover:border-[#C9DBD3]'
               }`}
             >
               <div className="min-w-0">
@@ -454,7 +454,7 @@ export function StaffDesk() {
                   <span className="text-sm font-semibold whitespace-nowrap">{counter.name}</span>
                   <span
                     className={`font-mono text-[10px] font-semibold uppercase ${
-                      isSelected ? 'text-[#8EC5B1]' : 'text-[#2C5F4F]'
+                      isSelected ? 'text-[#8EC5B1]' : 'text-[#A5543D]'
                     }`}
                   >
                     {counter.serviceCodePrefix}
@@ -467,7 +467,7 @@ export function StaffDesk() {
                 </div>
                 <p
                   className={`mt-0.5 truncate text-xs tabular-nums ${
-                    isSelected ? 'text-[#9A9A92]' : 'text-[#6E6E68]'
+                    isSelected ? 'text-[#A79D8F]' : 'text-[#756E63]'
                   }`}
                 >
                   {counter.serviceName} · {counter.activeCount} active
@@ -480,7 +480,7 @@ export function StaffDesk() {
                     : counter.status === 'OPEN'
                     ? isSelected
                       ? 'bg-[#5CC49A]'
-                      : 'bg-[#2C5F4F]'
+                      : 'bg-[#A5543D]'
                     : counter.status === 'PAUSED'
                     ? 'bg-[#A66E1B]'
                     : 'bg-[#B83737]'
@@ -497,12 +497,12 @@ export function StaffDesk() {
         <section className="cf-card rounded-3xl p-6 sm:p-8 lg:col-span-7">
           {selectedCounter ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFEFEA] pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F0E9DE] pb-4">
                 <div>
-                  <p className="font-display text-lg font-semibold text-[#141413]">
+                  <p className="font-display text-lg font-semibold text-[#29251F]">
                     {selectedCounter.name} · {selectedCounter.serviceName}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#6E6E68] tabular-nums">
+                  <p className="mt-0.5 text-xs text-[#756E63] tabular-nums">
                     {selectedCounter.currentStaffName
                       ? `Assigned to ${selectedCounter.currentStaffName}`
                       : 'Unassigned counter'}{' '}
@@ -526,16 +526,16 @@ export function StaffDesk() {
                         {activeToken.priority === 1 && <StatusPill status="PRIORITY" />}
                         {activeToken.isReserved && <StatusPill status="RESERVED" />}
                       </div>
-                      <p className="mt-3 font-mono text-6xl font-semibold tracking-tight tabular-nums text-[#141413] sm:text-7xl">
+                      <p className="mt-3 font-mono text-6xl font-semibold tracking-tight tabular-nums text-[#29251F] sm:text-7xl">
                         {activeToken.tokenCode}
                       </p>
                     </div>
 
-                    <div className="rounded-2xl border border-[#C9DBD3] bg-[#EDF3F0] px-4 py-3 text-right">
-                      <p className="text-[11px] font-medium text-[#2C5F4F]">
+                    <div className="rounded-2xl border border-[#C9DBD3] bg-[#F5E7E0] px-4 py-3 text-right">
+                      <p className="text-[11px] font-medium text-[#A5543D]">
                         {activeToken.status === 'SERVING' ? 'Serving Elapsed' : 'Called Elapsed'}
                       </p>
-                      <p className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-[#141413]">
+                      <p className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-[#29251F]">
                         {formatStopwatch(
                           activeToken.status === 'SERVING'
                             ? activeToken.servingStartedAt || activeToken.calledAt
@@ -546,9 +546,9 @@ export function StaffDesk() {
                     </div>
                   </div>
 
-                  <div className="mt-5 flex flex-wrap items-center gap-4 rounded-2xl bg-[#F8F8F6] px-4 py-3 text-sm">
-                    <span className="inline-flex items-center gap-2 font-mono font-semibold text-[#141413]">
-                      <User className="h-4 w-4 text-[#2C5F4F]" />
+                  <div className="mt-5 flex flex-wrap items-center gap-4 rounded-2xl bg-[#F7F3ED] px-4 py-3 text-sm">
+                    <span className="inline-flex items-center gap-2 font-mono font-semibold text-[#29251F]">
+                      <User className="h-4 w-4 text-[#A5543D]" />
                       {activeToken.studentIdentifier}
                     </span>
                     {activeToken.studentName && (
@@ -556,7 +556,7 @@ export function StaffDesk() {
                         <span className="text-[#D4D4CC]" aria-hidden="true">
                           |
                         </span>
-                        <span className="font-medium text-[#141413]">
+                        <span className="font-medium text-[#29251F]">
                           {activeToken.studentName}
                         </span>
                       </>
@@ -569,7 +569,7 @@ export function StaffDesk() {
                         type="button"
                         disabled={busyAction !== null}
                         onClick={() => handleTokenTransition('SERVING')}
-                        className="flex min-h-[50px] items-center justify-between rounded-2xl bg-[#2C5F4F] px-4 py-3 text-sm font-medium text-white hover:bg-[#224B3E] disabled:opacity-60 transition-colors"
+                        className="flex min-h-[50px] items-center justify-between rounded-2xl bg-[#A5543D] px-4 py-3 text-sm font-medium text-white hover:bg-[#85402F] disabled:opacity-60 transition-colors"
                       >
                         <span className="inline-flex items-center gap-2">
                           <Play className="h-4 w-4" />
@@ -588,8 +588,8 @@ export function StaffDesk() {
                       className={`flex min-h-[50px] items-center justify-between rounded-2xl px-4 py-3 text-sm font-medium text-white disabled:opacity-60 transition-colors ${
                         activeToken.status === 'SERVING' &&
                         !(selectedCounter.status === 'OPEN' && waitingQueue.length > 0)
-                          ? 'bg-[#141413] hover:bg-[#2C5F4F] sm:col-span-2'
-                          : 'bg-[#141413] hover:bg-[#2C2C29]'
+                          ? 'bg-[#29251F] hover:bg-[#A5543D] sm:col-span-2'
+                          : 'bg-[#29251F] hover:bg-[#2C2C29]'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2">
@@ -606,7 +606,7 @@ export function StaffDesk() {
                         type="button"
                         disabled={busyAction !== null}
                         onClick={handleServeAndCallNext}
-                        className={`flex min-h-[50px] items-center justify-between rounded-2xl bg-[#2C5F4F] px-4 py-3 text-sm font-medium text-white hover:bg-[#224B3E] disabled:opacity-60 transition-colors ${
+                        className={`flex min-h-[50px] items-center justify-between rounded-2xl bg-[#A5543D] px-4 py-3 text-sm font-medium text-white hover:bg-[#85402F] disabled:opacity-60 transition-colors ${
                           activeToken.status === 'CALLED' ? 'sm:col-span-2' : ''
                         }`}
                       >
@@ -637,10 +637,10 @@ export function StaffDesk() {
                       type="button"
                       disabled={busyAction !== null || eligibleTransferServices.length === 0}
                       onClick={openTransferModal}
-                      className="flex min-h-[48px] items-center justify-between rounded-2xl border border-[#E8E8E3] bg-[#F8F8F6] px-4 py-2.5 text-sm font-medium text-[#141413] hover:bg-[#EDF3F0] disabled:opacity-50 transition-colors"
+                      className="flex min-h-[48px] items-center justify-between rounded-2xl border border-[#E8DFD3] bg-[#F7F3ED] px-4 py-2.5 text-sm font-medium text-[#29251F] hover:bg-[#F5E7E0] disabled:opacity-50 transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <ArrowRightLeft className="h-4 w-4 text-[#2C5F4F]" />
+                        <ArrowRightLeft className="h-4 w-4 text-[#A5543D]" />
                         Transfer Desk
                       </span>
                       <kbd className="rounded-lg bg-white px-2 py-0.5 font-mono text-[11px]">T</kbd>
@@ -649,15 +649,15 @@ export function StaffDesk() {
                 </div>
               ) : (
                 <div className="py-10 text-center">
-                  <p className="text-xs font-medium text-[#2C5F4F]">Counter Ready</p>
-                  <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#141413]">
+                  <p className="text-xs font-medium text-[#A5543D]">Counter Ready</p>
+                  <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#29251F]">
                     {selectedCounter.status !== 'OPEN'
                       ? `${selectedCounter.name} is ${selectedCounter.status}`
                       : waitingQueue.length > 0
                       ? `${waitingQueue.length} student${waitingQueue.length > 1 ? 's' : ''} waiting`
                       : 'Queue is currently clear'}
                   </h2>
-                  <p className="mx-auto mt-2 max-w-sm text-sm text-[#6E6E68]">
+                  <p className="mx-auto mt-2 max-w-sm text-sm text-[#756E63]">
                     {selectedCounter.status !== 'OPEN'
                       ? 'Switch the counter status to OPEN above to begin calling students.'
                       : waitingQueue.length > 0
@@ -674,7 +674,7 @@ export function StaffDesk() {
                         waitingQueue.length === 0
                       }
                       onClick={handleCallNext}
-                      className="inline-flex min-h-[52px] items-center gap-4 rounded-full bg-[#141413] px-7 py-3 text-sm font-medium text-white hover:bg-[#2C5F4F] disabled:cursor-not-allowed disabled:opacity-45 transition-colors"
+                      className="inline-flex min-h-[52px] items-center gap-4 rounded-full bg-[#29251F] px-7 py-3 text-sm font-medium text-white hover:bg-[#A5543D] disabled:cursor-not-allowed disabled:opacity-45 transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
                         <Megaphone className="h-4 w-4" />
@@ -688,41 +688,41 @@ export function StaffDesk() {
                 </div>
               )}
 
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[#EFEFEA] pt-4 text-[11px] text-[#6E6E68]">
-                <span className="font-medium text-[#141413]">Shortcuts:</span>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[#F0E9DE] pt-4 text-[11px] text-[#756E63]">
+                <span className="font-medium text-[#29251F]">Shortcuts:</span>
                 <span>
-                  <kbd className="font-mono font-semibold text-[#141413]">[N]</kbd> Call Next
+                  <kbd className="font-mono font-semibold text-[#29251F]">[N]</kbd> Call Next
                 </span>
                 <span>
-                  <kbd className="font-mono font-semibold text-[#141413]">[S]</kbd> Start Serving
+                  <kbd className="font-mono font-semibold text-[#29251F]">[S]</kbd> Start Serving
                 </span>
                 <span>
-                  <kbd className="font-mono font-semibold text-[#141413]">[C]</kbd> Mark Served
+                  <kbd className="font-mono font-semibold text-[#29251F]">[C]</kbd> Mark Served
                 </span>
                 <span>
-                  <kbd className="font-mono font-semibold text-[#141413]">[K]</kbd> Skip
+                  <kbd className="font-mono font-semibold text-[#29251F]">[K]</kbd> Skip
                 </span>
                 <span>
-                  <kbd className="font-mono font-semibold text-[#141413]">[T]</kbd> Transfer
+                  <kbd className="font-mono font-semibold text-[#29251F]">[T]</kbd> Transfer
                 </span>
               </div>
             </>
           ) : (
-            <p className="py-10 text-center text-sm text-[#6E6E68]">No counters configured yet.</p>
+            <p className="py-10 text-center text-sm text-[#756E63]">No counters configured yet.</p>
           )}
         </section>
 
         {/* Right: Waiting & Skipped Queue Card */}
         <aside className="cf-card rounded-3xl p-5 sm:p-6 lg:col-span-5">
-          <div className="flex items-center justify-between gap-3 border-b border-[#EFEFEA] pb-3.5">
-            <div className="flex items-center gap-1 rounded-full bg-[#F2F2EE] p-1">
+          <div className="flex items-center justify-between gap-3 border-b border-[#F0E9DE] pb-3.5">
+            <div className="flex items-center gap-1 rounded-full bg-[#F1EBE2] p-1">
               <button
                 type="button"
                 onClick={() => setSidebarTab('waiting')}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   sidebarTab === 'waiting'
-                    ? 'bg-[#141413] text-white'
-                    : 'text-[#6E6E68] hover:text-[#141413]'
+                    ? 'bg-[#29251F] text-white'
+                    : 'text-[#756E63] hover:text-[#29251F]'
                 }`}
               >
                 Waiting ({waitingQueue.length})
@@ -732,8 +732,8 @@ export function StaffDesk() {
                 onClick={() => setSidebarTab('skipped')}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   sidebarTab === 'skipped'
-                    ? 'bg-[#141413] text-white'
-                    : 'text-[#6E6E68] hover:text-[#141413]'
+                    ? 'bg-[#29251F] text-white'
+                    : 'text-[#756E63] hover:text-[#29251F]'
                 }`}
               >
                 Skipped ({skippedQueue.length})
@@ -741,7 +741,7 @@ export function StaffDesk() {
             </div>
 
             {selectedCounter && (
-              <span className="font-mono text-xs font-semibold tabular-nums text-[#2C5F4F]">
+              <span className="font-mono text-xs font-semibold tabular-nums text-[#A5543D]">
                 {selectedCounter.activeCount}/{selectedCounter.maxQueueCapacity} active
               </span>
             )}
@@ -749,19 +749,19 @@ export function StaffDesk() {
 
           {sidebarTab === 'waiting' ? (
             waitingQueue.length === 0 ? (
-              <div className="py-12 text-center text-sm text-[#6E6E68]">
+              <div className="py-12 text-center text-sm text-[#756E63]">
                 No students waiting in {selectedCounter?.serviceName ?? 'this queue'}.
               </div>
             ) : (
-              <ul className="mt-3 divide-y divide-[#EFEFEA]">
+              <ul className="mt-3 divide-y divide-[#F0E9DE]">
                 {waitingQueue.map((item, idx) => (
                   <li key={item.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="w-5 font-mono text-xs tabular-nums text-[#9A9A92]">
+                        <span className="w-5 font-mono text-xs tabular-nums text-[#A79D8F]">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="font-mono text-base font-semibold tabular-nums text-[#141413]">
+                        <span className="font-mono text-base font-semibold tabular-nums text-[#29251F]">
                           {item.tokenCode}
                         </span>
                         {item.priority === 1 && <StatusPill status="PRIORITY" />}
@@ -772,17 +772,17 @@ export function StaffDesk() {
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 truncate pl-7 text-xs text-[#6E6E68]">
+                      <p className="mt-0.5 truncate pl-7 text-xs text-[#756E63]">
                         {item.studentIdentifier}
                         {item.studentName ? ` · ${item.studentName}` : ''}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className="inline-flex items-center gap-1 font-mono text-xs font-medium tabular-nums text-[#141413]">
-                        <Clock className="h-3 w-3 text-[#2C5F4F]" />
+                      <p className="inline-flex items-center gap-1 font-mono text-xs font-medium tabular-nums text-[#29251F]">
+                        <Clock className="h-3 w-3 text-[#A5543D]" />
                         {formatEstimatedTurnTime(item.etaSec, nowMs)}
                       </p>
-                      <p className="font-mono text-[10px] tabular-nums text-[#6E6E68]">
+                      <p className="font-mono text-[10px] tabular-nums text-[#756E63]">
                         {formatEta(item.etaSec)}
                       </p>
                     </div>
@@ -791,11 +791,11 @@ export function StaffDesk() {
               </ul>
             )
           ) : skippedQueue.length === 0 ? (
-            <div className="py-12 text-center text-sm text-[#6E6E68]">
+            <div className="py-12 text-center text-sm text-[#756E63]">
               No skipped tokens for today.
             </div>
           ) : (
-            <ul className="mt-3 divide-y divide-[#EFEFEA]">
+            <ul className="mt-3 divide-y divide-[#F0E9DE]">
               {skippedQueue.map((item) => {
                 const remMs = item.graceExpiresAt
                   ? Math.max(0, Date.parse(item.graceExpiresAt) - nowMs)
@@ -804,12 +804,12 @@ export function StaffDesk() {
                   <li key={item.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-base font-semibold tabular-nums text-[#141413]">
+                        <span className="font-mono text-base font-semibold tabular-nums text-[#29251F]">
                           {item.tokenCode}
                         </span>
                         <StatusPill status="SKIPPED" />
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-[#6E6E68]">
+                      <p className="mt-0.5 truncate text-xs text-[#756E63]">
                         {item.studentIdentifier}
                         {item.studentName ? ` · ${item.studentName}` : ''}
                       </p>
@@ -833,15 +833,15 @@ export function StaffDesk() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="transfer-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/55 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#29251F]/55 backdrop-blur-xs p-4"
         >
-          <div className="w-full max-w-md rounded-3xl border border-[#E8E8E3] bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-3xl border border-[#E8DFD3] bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="transfer-modal-title" className="font-display text-xl font-semibold text-[#141413]">
+                <h2 id="transfer-modal-title" className="font-display text-xl font-semibold text-[#29251F]">
                   Transfer Token {activeToken.tokenCode}
                 </h2>
-                <p className="mt-1 text-xs text-[#6E6E68]">
+                <p className="mt-1 text-xs text-[#756E63]">
                   Preserves the student’s token code and places them at the front with priority.
                 </p>
               </div>
@@ -849,14 +849,14 @@ export function StaffDesk() {
                 type="button"
                 onClick={() => setTransferModalOpen(false)}
                 aria-label="Close modal"
-                className="rounded-full p-1 text-[#6E6E68] hover:bg-[#F2F2EE]"
+                className="rounded-full p-1 text-[#756E63] hover:bg-[#F1EBE2]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="mt-5 space-y-2">
-              <label className="block text-xs font-medium text-[#141413]">
+              <label className="block text-xs font-medium text-[#29251F]">
                 Destination Service Desk
               </label>
               {eligibleTransferServices.map((svc) => (
@@ -867,21 +867,21 @@ export function StaffDesk() {
                   onClick={() => setTargetServiceId(svc.id)}
                   className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${
                     targetServiceId === svc.id
-                      ? 'border-[#2C5F4F] bg-[#EDF3F0]'
-                      : 'border-[#E8E8E3] bg-[#F8F8F6] hover:border-[#141413]/30'
+                      ? 'border-[#A5543D] bg-[#F5E7E0]'
+                      : 'border-[#E8DFD3] bg-[#F7F3ED] hover:border-[#29251F]/30'
                   }`}
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-[#141413]">{svc.name}</p>
+                      <p className="text-sm font-semibold text-[#29251F]">{svc.name}</p>
                       {svc.isQueueFull && <StatusPill status="FULL" />}
                     </div>
-                    <p className="text-xs tabular-nums text-[#6E6E68]">
+                    <p className="text-xs tabular-nums text-[#756E63]">
                       {svc.activeCount}/{svc.maxQueueCapacity} active · {svc.waitingCount} wait ·{' '}
                       {svc.openCounters} open counter(s)
                     </p>
                   </div>
-                  <span className="font-mono text-xs font-semibold text-[#2C5F4F]">
+                  <span className="font-mono text-xs font-semibold text-[#A5543D]">
                     {svc.codePrefix}
                   </span>
                 </button>
@@ -892,7 +892,7 @@ export function StaffDesk() {
               <button
                 type="button"
                 onClick={() => setTransferModalOpen(false)}
-                className="rounded-full border border-[#E8E8E3] px-4 py-2 text-xs font-medium text-[#141413] hover:bg-[#F2F2EE]"
+                className="rounded-full border border-[#E8DFD3] px-4 py-2 text-xs font-medium text-[#29251F] hover:bg-[#F1EBE2]"
               >
                 Cancel
               </button>
@@ -900,7 +900,7 @@ export function StaffDesk() {
                 type="button"
                 disabled={!targetServiceId || busyAction === 'transfer'}
                 onClick={handleConfirmTransfer}
-                className="rounded-full bg-[#141413] px-4 py-2 text-xs font-medium text-white hover:bg-[#2C5F4F] disabled:opacity-60"
+                className="rounded-full bg-[#29251F] px-4 py-2 text-xs font-medium text-white hover:bg-[#A5543D] disabled:opacity-60"
               >
                 {busyAction === 'transfer' ? 'Transferring...' : 'Confirm Priority Transfer'}
               </button>

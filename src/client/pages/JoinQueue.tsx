@@ -352,7 +352,7 @@ export function JoinQueue() {
       <div className="mb-6 flex items-center justify-between gap-4">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E68] hover:text-[#141413] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#756E63] hover:text-[#29251F] transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           All Campus Desks
@@ -364,20 +364,20 @@ export function JoinQueue() {
             unlockAudio();
             setSoundEnabled((v) => !v);
           }}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141413] hover:border-[#141413] transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DFD3] bg-white px-3.5 py-1.5 text-xs font-medium text-[#29251F] hover:border-[#29251F] transition-colors"
         >
-          <Volume2 className={`h-3.5 w-3.5 ${soundEnabled ? 'text-[#2C5F4F]' : 'text-[#9A9A92]'}`} />
+          <Volume2 className={`h-3.5 w-3.5 ${soundEnabled ? 'text-[#A5543D]' : 'text-[#A79D8F]'}`} />
           {soundEnabled ? 'Alert Chime On' : 'Alert Chime Muted'}
         </button>
       </div>
 
       {hydrating ? (
-        <div className="mx-auto h-80 max-w-lg animate-pulse rounded-3xl border border-[#E8E8E3] bg-white p-8" />
+        <div className="mx-auto h-80 max-w-lg animate-pulse rounded-3xl border border-[#E8DFD3] bg-white p-8" />
       ) : token ? (
         /* ================= SERENE MINIMALIST BOARDING PASS TICKET ================= */
         <div className="mx-auto max-w-lg">
           {token.status === 'CALLED' && (
-            <div className="mb-4 rounded-2xl bg-[#2C5F4F] p-5 text-white">
+            <div className="mb-4 rounded-2xl bg-[#A5543D] p-5 text-white">
               <div className="flex items-start gap-3">
                 <Bell className="mt-0.5 h-5 w-5 shrink-0" />
                 <div>
@@ -396,8 +396,8 @@ export function JoinQueue() {
           )}
 
           {token.status === 'WAITING' && (proximityBanner || token.positionAhead <= 1) && (
-            <div className="mb-4 rounded-2xl border border-[#C9DBD3] bg-[#EDF3F0] px-4 py-3 text-sm text-[#141413]">
-              <p className="font-medium text-[#2C5F4F]">Almost your turn</p>
+            <div className="mb-4 rounded-2xl border border-[#C9DBD3] bg-[#F5E7E0] px-4 py-3 text-sm text-[#29251F]">
+              <p className="font-medium text-[#A5543D]">Almost your turn</p>
               <p className="mt-0.5 text-xs text-[#454540]">
                 {proximityBanner ??
                   (token.positionAhead === 0
@@ -410,8 +410,8 @@ export function JoinQueue() {
           {(transferBanner || token.priority === 1) && token.status === 'WAITING' && (
             <div className="cf-card mb-4 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
               <div>
-                <p className="font-medium text-[#141413]">Transferred with Priority Placement</p>
-                <p className="mt-0.5 text-[#6E6E68]">
+                <p className="font-medium text-[#29251F]">Transferred with Priority Placement</p>
+                <p className="mt-0.5 text-[#756E63]">
                   {transferBanner ??
                     `Your code ${token.tokenCode} has been prioritized at ${token.serviceName}.`}
                 </p>
@@ -422,10 +422,10 @@ export function JoinQueue() {
 
           {/* Crisp Perforated Paper Pass */}
           <div className="cf-card cf-fade-up overflow-hidden rounded-3xl">
-            <div className="bg-[#141413] px-6 py-5 text-white sm:px-8">
+            <div className="bg-[#29251F] px-6 py-5 text-white sm:px-8">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#9A9A92]">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#A79D8F]">
                     CampusFlow Pass
                   </p>
                   <p className="mt-1 font-display text-2xl font-semibold text-white">
@@ -453,30 +453,30 @@ export function JoinQueue() {
             <div className="relative flex items-center justify-between bg-white px-6">
               <span
                 aria-hidden="true"
-                className="-ml-9 h-6 w-6 rounded-full border border-[#E8E8E3] bg-[#F8F8F6]"
+                className="-ml-9 h-6 w-6 rounded-full border border-[#E8DFD3] bg-[#F7F3ED]"
               />
-              <div className="mx-2 flex-1 border-b border-dashed border-[#E8E8E3]" />
+              <div className="mx-2 flex-1 border-b border-dashed border-[#E8DFD3]" />
               <span
                 aria-hidden="true"
-                className="-mr-9 h-6 w-6 rounded-full border border-[#E8E8E3] bg-[#F8F8F6]"
+                className="-mr-9 h-6 w-6 rounded-full border border-[#E8DFD3] bg-[#F7F3ED]"
               />
             </div>
 
             <div className="px-6 pb-6 pt-3 sm:px-8 sm:pb-8">
               <div className="py-5 text-center">
-                <p className="text-xs text-[#6E6E68]">
+                <p className="text-xs text-[#756E63]">
                   {token.isReserved && token.deskState === 'CLOSED'
                     ? 'Reserved Queue Token'
                     : 'Digital Queue Token'}
                 </p>
-                <p className="mt-1.5 font-mono text-6xl font-semibold tracking-tight tabular-nums text-[#141413] sm:text-7xl">
+                <p className="mt-1.5 font-mono text-6xl font-semibold tracking-tight tabular-nums text-[#29251F] sm:text-7xl">
                   {token.tokenCode}
                 </p>
 
-                <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-[#6E6E68]">
+                <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-[#756E63]">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      socketState === 'connected' ? 'bg-[#2C5F4F]' : 'bg-[#A66E1B]'
+                      socketState === 'connected' ? 'bg-[#A5543D]' : 'bg-[#A66E1B]'
                     }`}
                   />
                   {socketState === 'connected'
@@ -486,32 +486,32 @@ export function JoinQueue() {
               </div>
 
               {token.status === 'WAITING' && token.deskState === 'CLOSED' ? (
-                <div className="rounded-2xl bg-[#EDF3F0] p-4 text-center">
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#2C5F4F]">
+                <div className="rounded-2xl bg-[#F5E7E0] p-4 text-center">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A5543D]">
                     Reserved for Next Opening
                   </p>
-                  <p className="mt-1 font-display text-lg font-semibold text-[#141413]">
+                  <p className="mt-1 font-display text-lg font-semibold text-[#29251F]">
                     {token.deskNextOpenLabel}
                   </p>
-                  <p className="mt-1 text-xs text-[#2C5F4F]">
+                  <p className="mt-1 text-xs text-[#A5543D]">
                     Position #{token.positionAhead + 1} · Hours: {token.deskOpeningHours}
                   </p>
                 </div>
               ) : token.status === 'WAITING' ? (
-                <div className="grid grid-cols-2 divide-x divide-[#E8E8E3] rounded-2xl bg-[#F8F8F6]">
+                <div className="grid grid-cols-2 divide-x divide-[#E8DFD3] rounded-2xl bg-[#F7F3ED]">
                   <div className="p-4 text-center">
-                    <p className="text-xs text-[#6E6E68]">Queue Position</p>
-                    <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#141413]">
+                    <p className="text-xs text-[#756E63]">Queue Position</p>
+                    <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#29251F]">
                       {token.positionAhead === 0 ? 'Next' : `${token.positionAhead} ahead`}
                     </p>
-                    <p className="mt-1 text-[11px] text-[#9A9A92]">Wait {formatEta(token.etaSec)}</p>
+                    <p className="mt-1 text-[11px] text-[#A79D8F]">Wait {formatEta(token.etaSec)}</p>
                   </div>
                   <div className="p-4 text-center">
-                    <p className="text-xs text-[#6E6E68]">Estimated Turn</p>
-                    <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#2C5F4F]">
+                    <p className="text-xs text-[#756E63]">Estimated Turn</p>
+                    <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#A5543D]">
                       {formatEstimatedTurnTime(token.etaSec, nowMs)}
                     </p>
-                    <p className="mt-1 text-[11px] text-[#9A9A92]">
+                    <p className="mt-1 text-[11px] text-[#A79D8F]">
                       {token.etaSec > 0
                         ? `Local time${localTzLabel ? ` (${localTzLabel})` : ''}`
                         : 'Ready for call'}
@@ -521,8 +521,8 @@ export function JoinQueue() {
               ) : null}
 
               {token.status === 'SERVING' && (
-                <div className="rounded-2xl bg-[#EDF3F0] p-4 text-center">
-                  <p className="text-sm font-medium text-[#2C5F4F]">
+                <div className="rounded-2xl bg-[#F5E7E0] p-4 text-center">
+                  <p className="text-sm font-medium text-[#A5543D]">
                     Currently being served at {token.counterName ?? 'Counter'}
                   </p>
                   <p className="mt-1 text-xs text-[#454540]">
@@ -538,7 +538,7 @@ export function JoinQueue() {
                       <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8C5A14]">
                         Turn Missed — Grace Period Active
                       </p>
-                      <p className="mt-1 text-sm text-[#141413]">
+                      <p className="mt-1 text-sm text-[#29251F]">
                         Reclaim your spot once (+3 queue offset) before the countdown ends.
                       </p>
                     </div>
@@ -562,7 +562,7 @@ export function JoinQueue() {
                         {actionLoading ? 'Re-queuing...' : "I'm Here — Re-queue (+3)"}
                       </button>
                     ) : (
-                      <div className="rounded-xl bg-white p-3 text-xs text-[#6E6E68]">
+                      <div className="rounded-xl bg-white p-3 text-xs text-[#756E63]">
                         {token.requeueCount >= 1
                           ? 'Your one-time grace re-queue has already been used. Please generate a fresh token.'
                           : 'The 10-minute grace window has expired. Please generate a fresh token.'}
@@ -573,12 +573,12 @@ export function JoinQueue() {
               )}
 
               {token.status === 'SERVED' && (
-                <div className="rounded-2xl bg-[#EDF3F0] p-5 text-center">
-                  <CheckCircle2 className="mx-auto h-7 w-7 text-[#2C5F4F]" />
-                  <p className="mt-2 font-display text-xl font-semibold text-[#141413]">
+                <div className="rounded-2xl bg-[#F5E7E0] p-5 text-center">
+                  <CheckCircle2 className="mx-auto h-7 w-7 text-[#A5543D]" />
+                  <p className="mt-2 font-display text-xl font-semibold text-[#29251F]">
                     Service Complete
                   </p>
-                  <p className="mt-1 text-xs text-[#2C5F4F]">
+                  <p className="mt-1 text-xs text-[#A5543D]">
                     Thank you for using CampusFlow. You may close this page or join another desk.
                   </p>
                 </div>
@@ -587,7 +587,7 @@ export function JoinQueue() {
               {token.status === 'CANCELLED' && (
                 <div className="rounded-2xl bg-[#FDF2F2] p-5 text-center">
                   <XCircle className="mx-auto h-7 w-7 text-[#B83737]" />
-                  <p className="mt-2 font-display text-xl font-semibold text-[#141413]">
+                  <p className="mt-2 font-display text-xl font-semibold text-[#29251F]">
                     Token Cancelled
                   </p>
                   <p className="mt-1 text-xs text-[#9E2B2B]">
@@ -610,14 +610,14 @@ export function JoinQueue() {
                             className={`h-1.5 rounded-full transition-colors ${
                               reached
                                 ? isCurrent && token.status === 'CALLED'
-                                  ? 'bg-[#2C5F4F]'
-                                  : 'bg-[#141413]'
-                                : 'bg-[#EFEFEA]'
+                                  ? 'bg-[#A5543D]'
+                                  : 'bg-[#29251F]'
+                                : 'bg-[#F0E9DE]'
                             }`}
                           />
                           <span
                             className={`text-[11px] font-medium ${
-                              reached ? 'text-[#141413]' : 'text-[#9A9A92]'
+                              reached ? 'text-[#29251F]' : 'text-[#A79D8F]'
                             }`}
                           >
                             {label}
@@ -629,7 +629,7 @@ export function JoinQueue() {
                 </div>
               )}
 
-              <div className="mt-7 border-t border-[#EFEFEA] pt-5">
+              <div className="mt-7 border-t border-[#F0E9DE] pt-5">
                 {token.status === 'WAITING' || token.status === 'SKIPPED' ? (
                   confirmCancel ? (
                     <div className="flex flex-col gap-2 rounded-2xl bg-[#FDF2F2] p-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -640,7 +640,7 @@ export function JoinQueue() {
                         <button
                           type="button"
                           onClick={() => setConfirmCancel(false)}
-                          className="rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-[#141413]"
+                          className="rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-[#29251F]"
                         >
                           Keep Spot
                         </button>
@@ -660,7 +660,7 @@ export function JoinQueue() {
                         <button
                           type="button"
                           onClick={() => refreshToken(token.id)}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E68] hover:text-[#141413] transition-colors"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#756E63] hover:text-[#29251F] transition-colors"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           Refresh
@@ -668,12 +668,12 @@ export function JoinQueue() {
                         <button
                           type="button"
                           onClick={handleCopyPassLink}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E68] hover:text-[#141413] transition-colors"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#756E63] hover:text-[#29251F] transition-colors"
                         >
                           {copiedPassLink ? (
                             <>
-                              <Check className="h-3.5 w-3.5 text-[#2C5F4F]" />
-                              <span className="text-[#2C5F4F]">Copied</span>
+                              <Check className="h-3.5 w-3.5 text-[#A5543D]" />
+                              <span className="text-[#A5543D]">Copied</span>
                             </>
                           ) : (
                             <>
@@ -685,7 +685,7 @@ export function JoinQueue() {
                         <button
                           type="button"
                           onClick={handleResetTicket}
-                          className="text-xs font-medium text-[#6E6E68] hover:text-[#141413] transition-colors"
+                          className="text-xs font-medium text-[#756E63] hover:text-[#29251F] transition-colors"
                         >
                           New Token
                         </button>
@@ -703,17 +703,17 @@ export function JoinQueue() {
                   <button
                     type="button"
                     onClick={handleResetTicket}
-                    className="flex min-h-[46px] w-full items-center justify-center rounded-full bg-[#141413] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#2C5F4F] transition-colors"
+                    className="flex min-h-[46px] w-full items-center justify-center rounded-full bg-[#29251F] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#A5543D] transition-colors"
                   >
                     Generate New Token
                   </button>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 text-xs text-[#6E6E68]">
+                  <div className="flex items-center justify-between gap-3 text-xs text-[#756E63]">
                     <span>Need another desk? Ask staff to transfer your token.</span>
                     <button
                       type="button"
                       onClick={handleResetTicket}
-                      className="font-medium text-[#141413] hover:text-[#2C5F4F] whitespace-nowrap"
+                      className="font-medium text-[#29251F] hover:text-[#A5543D] whitespace-nowrap"
                     >
                       New Token
                     </button>
@@ -728,10 +728,10 @@ export function JoinQueue() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           <div className="cf-card rounded-3xl p-6 sm:p-8 lg:col-span-7">
             {otherActiveToken && (
-              <div className="mb-5 flex items-center justify-between gap-3 rounded-2xl bg-[#EDF3F0] px-4 py-3 text-xs">
-                <span className="text-[#141413]">
+              <div className="mb-5 flex items-center justify-between gap-3 rounded-2xl bg-[#F5E7E0] px-4 py-3 text-xs">
+                <span className="text-[#29251F]">
                   Active token{' '}
-                  <strong className="font-mono text-[#2C5F4F]">{otherActiveToken.tokenCode}</strong>{' '}
+                  <strong className="font-mono text-[#A5543D]">{otherActiveToken.tokenCode}</strong>{' '}
                   at {otherActiveToken.serviceName}.
                 </span>
                 <button
@@ -743,7 +743,7 @@ export function JoinQueue() {
                       )}`
                     )
                   }
-                  className="font-medium text-[#2C5F4F] hover:underline whitespace-nowrap"
+                  className="font-medium text-[#A5543D] hover:underline whitespace-nowrap"
                 >
                   View Pass
                 </button>
@@ -752,7 +752,7 @@ export function JoinQueue() {
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="rounded-md bg-[#F2F2EE] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#141413]">
+                <span className="rounded-md bg-[#F1EBE2] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#29251F]">
                   {currentService?.codePrefix ?? 'QUEUE'}
                 </span>
                 {currentService && <StatusPill status={currentService.deskState} />}
@@ -760,31 +760,31 @@ export function JoinQueue() {
               {currentService &&
                 currentService.deskState !== 'CLOSED' &&
                 currentService.deskState !== 'FULL' && (
-                  <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[#6E6E68] tabular-nums">
-                    <Clock className="h-3.5 w-3.5 text-[#2C5F4F]" />
+                  <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[#756E63] tabular-nums">
+                    <Clock className="h-3.5 w-3.5 text-[#A5543D]" />
                     {formatEta(currentService.estimatedWaitSec)} · Turn{' '}
                     {formatEstimatedTurnTime(currentService.estimatedWaitSec, nowMs)}
                   </span>
                 )}
             </div>
 
-            <h1 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-tight text-[#141413]">
+            <h1 className="mt-4 font-display text-3xl font-semibold leading-tight tracking-tight text-[#29251F]">
               {currentService?.name ?? 'Join Campus Queue'}
             </h1>
-            <p className="mt-2 text-sm text-[#6E6E68]">
+            <p className="mt-2 text-sm text-[#756E63]">
               {currentService?.description ??
                 'Enter your Roll Number or phone number to receive a live digital token.'}
             </p>
 
             {slotFreedBanner && currentService?.deskState !== 'FULL' && (
-              <div className="mt-4 rounded-2xl bg-[#EDF3F0] px-4 py-3 text-xs font-medium text-[#2C5F4F]">
+              <div className="mt-4 rounded-2xl bg-[#F5E7E0] px-4 py-3 text-xs font-medium text-[#A5543D]">
                 {slotFreedBanner}
               </div>
             )}
 
             {services.length > 1 && (
               <div className="mt-6">
-                <label className="block text-xs text-[#6E6E68]">Service Desk</label>
+                <label className="block text-xs text-[#756E63]">Service Desk</label>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {services.map((svc) => {
                     const active = svc.id === (serviceId ?? currentService?.id);
@@ -795,8 +795,8 @@ export function JoinQueue() {
                         onClick={() => navigate(`/join/${svc.id}`)}
                         className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                           active
-                            ? 'border-[#141413] bg-[#141413] text-white'
-                            : 'border-[#E8E8E3] bg-[#F8F8F6] text-[#141413] hover:border-[#141413]/40'
+                            ? 'border-[#29251F] bg-[#29251F] text-white'
+                            : 'border-[#E8DFD3] bg-[#F7F3ED] text-[#29251F] hover:border-[#29251F]/40'
                         }`}
                       >
                         <span className="font-mono">{svc.codePrefix}</span>
@@ -834,7 +834,7 @@ export function JoinQueue() {
                           key={openSvc.id}
                           type="button"
                           onClick={() => navigate(`/join/${openSvc.id}`)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] px-4 py-2 text-xs font-medium text-white hover:bg-[#2C5F4F] transition-colors"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#29251F] px-4 py-2 text-xs font-medium text-white hover:bg-[#A5543D] transition-colors"
                         >
                           {openSvc.name}
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -847,7 +847,7 @@ export function JoinQueue() {
             ) : (
               <>
                 {currentService?.deskState === 'CLOSED' && (
-                  <div className="mt-5 rounded-2xl bg-[#EDF3F0] p-4 text-xs text-[#2C5F4F]">
+                  <div className="mt-5 rounded-2xl bg-[#F5E7E0] p-4 text-xs text-[#A5543D]">
                     <div className="flex items-start gap-2.5">
                       <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
                       <div>
@@ -875,7 +875,7 @@ export function JoinQueue() {
                   <div>
                     <label
                       htmlFor="studentIdentifier"
-                      className="block text-xs font-medium text-[#141413]"
+                      className="block text-xs font-medium text-[#29251F]"
                     >
                       Roll Number or Phone Number <span className="text-[#B83737]">*</span>
                     </label>
@@ -889,16 +889,16 @@ export function JoinQueue() {
                       placeholder="e.g., CS24B042 or 9876543210"
                       value={studentIdentifier}
                       onChange={(e) => setStudentIdentifier(e.target.value)}
-                      className="mt-1.5 block min-h-[46px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2.5 font-mono text-sm text-[#141413] placeholder:font-sans placeholder:text-[#9A9A92] focus:border-[#141413] focus:bg-white focus:outline-none"
+                      className="mt-1.5 block min-h-[46px] w-full rounded-xl border border-[#E8DFD3] bg-[#F7F3ED] px-3.5 py-2.5 font-mono text-sm text-[#29251F] placeholder:font-sans placeholder:text-[#A79D8F] focus:border-[#29251F] focus:bg-white focus:outline-none"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="studentName"
-                      className="block text-xs font-medium text-[#141413]"
+                      className="block text-xs font-medium text-[#29251F]"
                     >
-                      Student Name <span className="font-normal text-[#6E6E68]">(Optional)</span>
+                      Student Name <span className="font-normal text-[#756E63]">(Optional)</span>
                     </label>
                     <input
                       id="studentName"
@@ -907,7 +907,7 @@ export function JoinQueue() {
                       placeholder="e.g., Aanya Deshmukh"
                       value={studentName}
                       onChange={(e) => setStudentName(e.target.value)}
-                      className="mt-1.5 block min-h-[46px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2.5 text-sm text-[#141413] placeholder:font-sans placeholder:text-[#9A9A92] focus:border-[#141413] focus:bg-white focus:outline-none"
+                      className="mt-1.5 block min-h-[46px] w-full rounded-xl border border-[#E8DFD3] bg-[#F7F3ED] px-3.5 py-2.5 text-sm text-[#29251F] placeholder:font-sans placeholder:text-[#A79D8F] focus:border-[#29251F] focus:bg-white focus:outline-none"
                     />
                   </div>
 
@@ -922,8 +922,8 @@ export function JoinQueue() {
                     disabled={submitting || !currentService}
                     className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium text-white disabled:opacity-60 transition-colors ${
                       currentService?.deskState === 'CLOSED'
-                        ? 'bg-[#2C5F4F] hover:bg-[#224B3E]'
-                        : 'bg-[#141413] hover:bg-[#2C5F4F]'
+                        ? 'bg-[#A5543D] hover:bg-[#85402F]'
+                        : 'bg-[#29251F] hover:bg-[#A5543D]'
                     }`}
                   >
                     {currentService?.deskState === 'CLOSED' ? (
@@ -946,25 +946,25 @@ export function JoinQueue() {
           <aside className="space-y-4 lg:col-span-5">
             {currentService && (
               <div className="cf-card rounded-3xl p-6">
-                <h2 className="font-display text-base font-semibold text-[#141413]">
+                <h2 className="font-display text-base font-semibold text-[#29251F]">
                   Live Queue & Schedule
                 </h2>
 
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl bg-[#F8F8F6] p-4">
-                    <p className="text-xs text-[#6E6E68]">Active Queue</p>
-                    <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#141413]">
+                  <div className="rounded-2xl bg-[#F7F3ED] p-4">
+                    <p className="text-xs text-[#756E63]">Active Queue</p>
+                    <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#29251F]">
                       {currentService.activeCount}
                     </p>
-                    <p className="mt-0.5 font-mono text-[10px] text-[#9A9A92] tabular-nums">
+                    <p className="mt-0.5 font-mono text-[10px] text-[#A79D8F] tabular-nums">
                       {currentService.waitingCount} wait · {currentService.availableSlots} free
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-[#EDF3F0] p-4">
-                    <p className="text-xs text-[#2C5F4F]">
+                  <div className="rounded-2xl bg-[#F5E7E0] p-4">
+                    <p className="text-xs text-[#A5543D]">
                       {currentService.deskState === 'CLOSED' ? 'Next Opening' : 'Estimated Turn'}
                     </p>
-                    <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#141413]">
+                    <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#29251F]">
                       {currentService.deskState === 'FULL'
                         ? 'Full'
                         : currentService.deskState === 'CLOSED'
@@ -973,7 +973,7 @@ export function JoinQueue() {
                     </p>
                     {currentService.deskState !== 'CLOSED' &&
                       currentService.deskState !== 'FULL' && (
-                        <p className="mt-0.5 font-mono text-[10px] text-[#2C5F4F]">
+                        <p className="mt-0.5 font-mono text-[10px] text-[#A5543D]">
                           {formatEta(currentService.estimatedWaitSec)}
                           {localTzLabel ? ` · ${localTzLabel}` : ''}
                         </p>
@@ -989,19 +989,19 @@ export function JoinQueue() {
                   className="mt-4"
                 />
 
-                <div className="mt-3 rounded-2xl bg-[#F8F8F6] p-3.5 text-xs">
+                <div className="mt-3 rounded-2xl bg-[#F7F3ED] p-3.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6E6E68]">Operating Hours</span>
-                    <span className="font-mono font-medium text-[#141413]">
+                    <span className="text-[#756E63]">Operating Hours</span>
+                    <span className="font-mono font-medium text-[#29251F]">
                       {currentService.openingHours}
                     </span>
                   </div>
                   {currentService.deskState !== 'OPEN' && (
-                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#E8E8E3] pt-2">
-                      <span className="text-[#6E6E68]">
+                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#E8DFD3] pt-2">
+                      <span className="text-[#756E63]">
                         {currentService.deskState === 'CLOSED' ? 'Next Opening' : 'Resumes'}
                       </span>
-                      <span className="font-medium text-[#2C5F4F]">
+                      <span className="font-medium text-[#A5543D]">
                         {currentService.nextOpenLabel}
                       </span>
                     </div>
@@ -1010,21 +1010,21 @@ export function JoinQueue() {
               </div>
             )}
 
-            <div className="cf-card rounded-3xl p-6 text-xs leading-relaxed text-[#6E6E68]">
-              <p className="font-display text-base font-semibold text-[#141413]">
+            <div className="cf-card rounded-3xl p-6 text-xs leading-relaxed text-[#756E63]">
+              <p className="font-display text-base font-semibold text-[#29251F]">
                 Before you join
               </p>
               <div className="mt-3 space-y-2.5">
                 <p>
-                  <strong className="font-medium text-[#141413]">01. Auto-restore:</strong> Your
+                  <strong className="font-medium text-[#29251F]">01. Auto-restore:</strong> Your
                   pass remains saved in this browser even if you lock your phone.
                 </p>
                 <p>
-                  <strong className="font-medium text-[#141413]">02. Live alerts:</strong> Get a
+                  <strong className="font-medium text-[#29251F]">02. Live alerts:</strong> Get a
                   heads-up when 2 people remain ahead and a chime when called.
                 </p>
                 <p>
-                  <strong className="font-medium text-[#141413]">03. 10-min grace:</strong> Miss
+                  <strong className="font-medium text-[#29251F]">03. 10-min grace:</strong> Miss
                   your call? Tap Re-queue within 10 minutes to rejoin 3 spots ahead.
                 </p>
               </div>

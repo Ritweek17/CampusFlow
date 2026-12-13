@@ -49,12 +49,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               ? 'bg-[#E57373]'
               : t.tone === 'warning'
               ? 'bg-[#E6B566]'
-              : 'bg-[#D4D4CD]';
+              : 'bg-[#DED4C7]';
 
           return (
             <div
               key={t.id}
-              className="flex items-start justify-between gap-3 rounded-2xl border border-[#2C2C29] bg-[#141413] px-4 py-3.5 text-sm text-white shadow-lg transition-all"
+              className="flex items-start justify-between gap-3 rounded-2xl border border-[#2C2C29] bg-[#29251F] px-4 py-3.5 text-sm text-white shadow-lg transition-all"
             >
               <div className="flex items-start gap-2.5 min-w-0">
                 <span className={`mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 ${dotClass}`} />

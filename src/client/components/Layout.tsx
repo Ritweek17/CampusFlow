@@ -23,25 +23,25 @@ export function Layout({ children, maxWidthClass = 'max-w-5xl' }: LayoutProps) {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F8F6] text-[#141413]">
+    <div className="min-h-screen flex flex-col bg-[#F7F3ED] text-[#29251F]">
       {/* Quiet Architectural Top Navigation Bar */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#E8E8E3]/80 bg-[#F8F8F6]/90 backdrop-blur-md">
+      <header className="no-print sticky top-0 z-30 border-b border-[#E8DFD3]/80 bg-[#F7F3ED]/90 backdrop-blur-md">
         <div
           className={`mx-auto flex h-16 w-full ${maxWidthClass} items-center justify-between gap-6 px-4 sm:px-6`}
         >
           {/* Brand Wordmark */}
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2C5F4F]"
+            className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#A5543D]"
           >
             <span
               aria-hidden="true"
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#141413]"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#29251F]"
             >
               <span className="h-2.5 w-2.5 rounded-full border-2 border-white" />
             </span>
-            <span className="font-display text-lg font-semibold tracking-tight text-[#141413]">
-              campus<span className="font-normal text-[#6E6E68]">flow</span>
+            <span className="font-display text-lg font-semibold tracking-tight text-[#29251F]">
+              campus<span className="font-normal text-[#756E63]">flow</span>
             </span>
           </Link>
 
@@ -55,8 +55,8 @@ export function Layout({ children, maxWidthClass = 'max-w-5xl' }: LayoutProps) {
                   to={item.to}
                   className={`rounded-full px-3.5 py-1.5 text-[13px] whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'bg-[#141413] font-medium text-white'
-                      : 'text-[#6E6E68] hover:bg-[#EFEFEA] hover:text-[#141413]'
+                      ? 'bg-[#29251F] font-medium text-white'
+                      : 'text-[#756E63] hover:bg-[#F0E9DE] hover:text-[#29251F]'
                   }`}
                 >
                   {item.label}
@@ -69,7 +69,7 @@ export function Layout({ children, maxWidthClass = 'max-w-5xl' }: LayoutProps) {
           <div className="flex items-center shrink-0">
             <Link
               to="/scan"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#2C5F4F] px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#224B3E] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2C5F4F]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#A5543D] px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#85402F] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A5543D]"
             >
               <span>Get Token</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -80,7 +80,7 @@ export function Layout({ children, maxWidthClass = 'max-w-5xl' }: LayoutProps) {
         {/* Mobile Nav */}
         <nav
           aria-label="Mobile navigation"
-          className="flex md:hidden items-center justify-around border-t border-[#E8E8E3] bg-[#F8F8F6] px-2 py-2 text-xs text-[#6E6E68]"
+          className="flex md:hidden items-center justify-around border-t border-[#E8DFD3] bg-[#F7F3ED] px-2 py-2 text-xs text-[#756E63]"
         >
           {navItems.map((item) => {
             const active = isActive(item.to);
@@ -89,7 +89,7 @@ export function Layout({ children, maxWidthClass = 'max-w-5xl' }: LayoutProps) {
                 key={item.to}
                 to={item.to}
                 className={`rounded-full px-3 py-1 whitespace-nowrap transition-colors ${
-                  active ? 'bg-[#141413] font-medium text-white' : 'hover:text-[#141413]'
+                  active ? 'bg-[#29251F] font-medium text-white' : 'hover:text-[#29251F]'
                 }`}
               >
                 {item.shortLabel}
@@ -103,28 +103,28 @@ export function Layout({ children, maxWidthClass = 'max-w-5xl' }: LayoutProps) {
         {children}
       </main>
 
-      <footer className="no-print border-t border-[#E8E8E3]">
+      <footer className="no-print border-t border-[#E8DFD3]">
         <div
-          className={`mx-auto flex w-full ${maxWidthClass} flex-col gap-2 px-4 py-6 text-xs text-[#6E6E68] sm:flex-row sm:items-center sm:justify-between sm:px-6`}
+          className={`mx-auto flex w-full ${maxWidthClass} flex-col gap-2 px-4 py-6 text-xs text-[#756E63] sm:flex-row sm:items-center sm:justify-between sm:px-6`}
         >
           <div className="flex items-center gap-2">
-            <span className="font-display font-semibold text-[#141413]">campusflow</span>
-            <span aria-hidden="true" className="text-[#D4D4CD]">
+            <span className="font-display font-semibold text-[#29251F]">campusflow</span>
+            <span aria-hidden="true" className="text-[#DED4C7]">
               ·
             </span>
             <span>Digital Campus Queue System</span>
           </div>
           <div className="flex items-center gap-4">
-            <Link to="/display" className="hover:text-[#141413] transition-colors">
+            <Link to="/display" className="hover:text-[#29251F] transition-colors">
               Lobby Display
             </Link>
-            <Link to="/staff" className="hover:text-[#141413] transition-colors">
+            <Link to="/staff" className="hover:text-[#29251F] transition-colors">
               Staff Desk
             </Link>
-            <Link to="/admin" className="hover:text-[#141413] transition-colors">
+            <Link to="/admin" className="hover:text-[#29251F] transition-colors">
               Admin
             </Link>
-            <Link to="/reel" className="hover:text-[#141413] transition-colors">
+            <Link to="/reel" className="hover:text-[#29251F] transition-colors">
               Launch Reel
             </Link>
           </div>

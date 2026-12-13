@@ -5,22 +5,22 @@ type StatusValue = TokenStatus | CounterStatus | DeskState | 'PRIORITY' | 'RESER
 const STYLE_MAP: Record<StatusValue, { dot: string; text: string; label: string }> = {
   WAITING: {
     dot: 'bg-[#8A8A82]',
-    text: 'text-[#6E6E68]',
+    text: 'text-[#756E63]',
     label: 'Waiting',
   },
   CALLED: {
-    dot: 'bg-[#2C5F4F]',
-    text: 'text-[#2C5F4F]',
+    dot: 'bg-[#A5543D]',
+    text: 'text-[#A5543D]',
     label: 'Called',
   },
   SERVING: {
-    dot: 'bg-[#2C5F4F]',
-    text: 'text-[#2C5F4F]',
+    dot: 'bg-[#A5543D]',
+    text: 'text-[#A5543D]',
     label: 'Serving',
   },
   SERVED: {
-    dot: 'bg-[#2C5F4F]',
-    text: 'text-[#2C5F4F]',
+    dot: 'bg-[#A5543D]',
+    text: 'text-[#A5543D]',
     label: 'Served',
   },
   SKIPPED: {
@@ -34,8 +34,8 @@ const STYLE_MAP: Record<StatusValue, { dot: string; text: string; label: string 
     label: 'Cancelled',
   },
   OPEN: {
-    dot: 'bg-[#2C5F4F]',
-    text: 'text-[#2C5F4F]',
+    dot: 'bg-[#A5543D]',
+    text: 'text-[#A5543D]',
     label: 'Open',
   },
   PAUSED: {
@@ -54,13 +54,13 @@ const STYLE_MAP: Record<StatusValue, { dot: string; text: string; label: string 
     label: 'Temp Closed',
   },
   PRIORITY: {
-    dot: 'bg-[#141413]',
-    text: 'text-[#141413]',
+    dot: 'bg-[#29251F]',
+    text: 'text-[#29251F]',
     label: 'Priority',
   },
   RESERVED: {
-    dot: 'bg-[#2C5F4F]',
-    text: 'text-[#2C5F4F]',
+    dot: 'bg-[#A5543D]',
+    text: 'text-[#A5543D]',
     label: 'Reserved',
   },
 };

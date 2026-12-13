@@ -305,4 +305,5 @@ export interface AppBindings {
   QUEUE_HUB_CLIENT: QueueHubCoordinator;
   JWT_SECRET?: string;
   CAMPUS_TIMEZONE?: string;
+  DEMO_SEED_ENABLED?: string;
 }

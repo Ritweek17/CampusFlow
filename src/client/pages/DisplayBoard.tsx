@@ -94,8 +94,8 @@ export function DisplayBoard() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [manageMode, setManageMode] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [loginEmail, setLoginEmail] = useState('admin@campus.edu');
-  const [loginPassword, setLoginPassword] = useState('Admin@123');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -1350,7 +1350,7 @@ export function DisplayBoard() {
 
               {loginError && <p className="text-xs font-medium text-[#E06C6C]">{loginError}</p>}
 
-              <div className="flex items-center gap-2 text-[11px]">
+              {import.meta.env.DEV && <div className="flex items-center gap-2 text-[11px]">
                 <button
                   type="button"
                   onClick={() => {
@@ -1371,7 +1371,7 @@ export function DisplayBoard() {
                 >
                   Staff Demo
                 </button>
-              </div>
+              </div>}
 
               <button
                 type="submit"

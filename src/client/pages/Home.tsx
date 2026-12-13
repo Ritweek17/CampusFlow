@@ -124,26 +124,26 @@ export function Home() {
   return (
     <Layout>
       {/* Serene Minimalist Header & Single Unified Stat Strip */}
-      <section className="flex flex-col gap-6 pb-8 border-b border-[#E8E8E3]">
+      <section className="flex flex-col gap-6 pb-8 border-b border-[#E8DFD3]">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="inline-flex items-center gap-2 text-xs text-[#6E6E68]">
+            <p className="inline-flex items-center gap-2 text-xs text-[#756E63]">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  socketState === 'connected' ? 'bg-[#2C5F4F]' : 'bg-[#A66E1B]'
+                  socketState === 'connected' ? 'bg-[#A5543D]' : 'bg-[#A66E1B]'
                 }`}
                 aria-hidden="true"
               />
               <span>{socketState === 'connected' ? 'Live queue sync' : 'Syncing queues'}</span>
-              <span aria-hidden="true" className="text-[#D4D4CD]">
+              <span aria-hidden="true" className="text-[#DED4C7]">
                 ·
               </span>
               <span>Administrative Block</span>
             </p>
-            <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#141413] sm:text-4xl">
+            <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#29251F] sm:text-4xl">
               Campus Queue Portal
             </h1>
-            <p className="mt-1.5 text-sm text-[#6E6E68]">
+            <p className="mt-1.5 text-sm text-[#756E63]">
               Choose a service desk to join live or reserve a token ahead of opening.
             </p>
           </div>
@@ -152,59 +152,59 @@ export function Home() {
             <button
               type="button"
               onClick={() => setFindPassOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-4 py-2 text-xs font-medium text-[#141413] transition-colors hover:border-[#141413] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DFD3] bg-white px-4 py-2 text-xs font-medium text-[#29251F] transition-colors hover:border-[#29251F] whitespace-nowrap"
             >
-              <Search className="h-3.5 w-3.5 text-[#2C5F4F]" />
+              <Search className="h-3.5 w-3.5 text-[#A5543D]" />
               Find Pass
             </button>
             <Link
               to="/scan"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-4 py-2 text-xs font-medium text-[#141413] transition-colors hover:border-[#141413] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DFD3] bg-white px-4 py-2 text-xs font-medium text-[#29251F] transition-colors hover:border-[#29251F] whitespace-nowrap"
             >
-              <QrCode className="h-3.5 w-3.5 text-[#2C5F4F]" />
+              <QrCode className="h-3.5 w-3.5 text-[#A5543D]" />
               QR Check-In
             </Link>
             <Link
               to="/display"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-4 py-2 text-xs font-medium text-[#141413] transition-colors hover:border-[#141413] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DFD3] bg-white px-4 py-2 text-xs font-medium text-[#29251F] transition-colors hover:border-[#29251F] whitespace-nowrap"
             >
-              <Monitor className="h-3.5 w-3.5 text-[#6E6E68]" />
+              <Monitor className="h-3.5 w-3.5 text-[#756E63]" />
               Lobby TV
             </Link>
           </div>
         </div>
 
         {/* Single Calm Hairline Metric Strip (Replaces Cluttered Multi-Card Stack) */}
-        <div className="cf-card grid grid-cols-1 divide-y divide-[#E8E8E3] rounded-2xl sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="cf-card grid grid-cols-1 divide-y divide-[#E8DFD3] rounded-2xl sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           <div className="px-5 py-4">
-            <p className="text-xs text-[#6E6E68]">Active in Queue</p>
+            <p className="text-xs text-[#756E63]">Active in Queue</p>
             <div className="mt-1 flex items-baseline gap-2">
-              <span className="font-display text-2xl font-semibold tabular-nums text-[#141413]">
+              <span className="font-display text-2xl font-semibold tabular-nums text-[#29251F]">
                 {totalActive}
               </span>
-              <span className="text-xs text-[#9A9A92]">students across all desks</span>
+              <span className="text-xs text-[#A79D8F]">students across all desks</span>
             </div>
           </div>
 
           <div className="px-5 py-4">
-            <p className="text-xs text-[#6E6E68]">Open Counters</p>
+            <p className="text-xs text-[#756E63]">Open Counters</p>
             <div className="mt-1 flex items-baseline gap-2">
-              <span className="font-display text-2xl font-semibold tabular-nums text-[#141413]">
+              <span className="font-display text-2xl font-semibold tabular-nums text-[#29251F]">
                 {totalOpenCounters}
               </span>
-              <span className="text-xs text-[#9A9A92]">
+              <span className="text-xs text-[#A79D8F]">
                 {openServices.length} of {safeServices.length || 4} offices open
               </span>
             </div>
           </div>
 
           <div className="px-5 py-4">
-            <p className="text-xs text-[#6E6E68]">Fastest Estimated Turn</p>
+            <p className="text-xs text-[#756E63]">Fastest Estimated Turn</p>
             <div className="mt-1 flex items-baseline gap-2">
-              <span className="font-display text-2xl font-semibold tabular-nums text-[#2C5F4F]">
+              <span className="font-display text-2xl font-semibold tabular-nums text-[#A5543D]">
                 {openServices.length > 0 ? formatEstimatedTurnTime(fastestWait, nowMs) : '—'}
               </span>
-              <span className="text-xs text-[#9A9A92]">
+              <span className="text-xs text-[#A79D8F]">
                 {openServices.length > 0 ? formatEta(fastestWait) : 'All closed'}
               </span>
             </div>
@@ -217,19 +217,19 @@ export function Home() {
         <section className="cf-card mt-6 rounded-2xl p-4 sm:px-6 sm:py-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EDF3F0] text-[#2C5F4F]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5E7E0] text-[#A5543D]">
                 <Ticket className="h-4 w-4" />
               </span>
               <div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="font-mono text-base font-semibold tabular-nums text-[#141413]">
+                  <span className="font-mono text-base font-semibold tabular-nums text-[#29251F]">
                     {savedToken.tokenCode}
                   </span>
                   <StatusPill status={savedToken.status} />
                   {savedToken.isReserved && <StatusPill status="RESERVED" />}
                 </div>
-                <p className="mt-0.5 text-xs text-[#6E6E68]">
-                  <span className="font-medium text-[#141413]">{savedToken.serviceName}</span>
+                <p className="mt-0.5 text-xs text-[#756E63]">
+                  <span className="font-medium text-[#29251F]">{savedToken.serviceName}</span>
                   {savedToken.status === 'WAITING'
                     ? savedToken.deskState === 'CLOSED'
                       ? ` · Reserved for ${savedToken.deskNextOpenLabel}`
@@ -245,7 +245,7 @@ export function Home() {
             </div>
             <Link
               to={`/join/${savedToken.serviceId}`}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#141413] px-4 py-2 text-xs font-medium text-white hover:bg-[#2C5F4F] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#29251F] px-4 py-2 text-xs font-medium text-white hover:bg-[#A5543D] transition-colors whitespace-nowrap shrink-0"
             >
               View Live Pass
               <ArrowRight className="h-3.5 w-3.5" />
@@ -258,10 +258,10 @@ export function Home() {
       <section className="mt-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-baseline gap-3">
-            <h2 className="font-display text-lg font-semibold text-[#141413]">
+            <h2 className="font-display text-lg font-semibold text-[#29251F]">
               Campus Service Desks
             </h2>
-            <span className="font-mono text-xs text-[#9A9A92] tabular-nums">
+            <span className="font-mono text-xs text-[#A79D8F] tabular-nums">
               {filteredServices.length} {filteredServices.length === 1 ? 'desk' : 'desks'}
             </span>
           </div>
@@ -269,7 +269,7 @@ export function Home() {
           <div
             role="tablist"
             aria-label="Filter campus desks"
-            className="inline-flex items-center self-start rounded-full border border-[#E8E8E3] bg-white p-0.5 text-xs"
+            className="inline-flex items-center self-start rounded-full border border-[#E8DFD3] bg-white p-0.5 text-xs"
           >
             {(
               [
@@ -288,8 +288,8 @@ export function Home() {
                   onClick={() => setDeskFilter(tab.id)}
                   className={`rounded-full px-3 py-1 font-medium transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-[#141413] text-white'
-                      : 'text-[#6E6E68] hover:text-[#141413]'
+                      ? 'bg-[#29251F] text-white'
+                      : 'text-[#756E63] hover:text-[#29251F]'
                   }`}
                 >
                   {tab.label}
@@ -310,16 +310,16 @@ export function Home() {
             {[1, 2, 3, 4].map((n) => (
               <div
                 key={n}
-                className="h-64 animate-pulse rounded-3xl border border-[#E8E8E3] bg-white p-6"
+                className="h-64 animate-pulse rounded-3xl border border-[#E8DFD3] bg-white p-6"
               />
             ))}
           </div>
         ) : filteredServices.length === 0 ? (
           <div className="cf-card mt-4 rounded-3xl p-10 text-center">
-            <p className="font-display text-lg font-semibold text-[#141413]">
+            <p className="font-display text-lg font-semibold text-[#29251F]">
               {deskFilter === 'open' ? 'No desks currently open' : 'No active services right now'}
             </p>
-            <p className="mt-1 text-sm text-[#6E6E68]">
+            <p className="mt-1 text-sm text-[#756E63]">
               {deskFilter === 'open'
                 ? 'Switch to All Desks to reserve a token ahead of the next opening.'
                 : 'Administrators can activate campus desks from the Admin panel.'}
@@ -328,7 +328,7 @@ export function Home() {
               <button
                 type="button"
                 onClick={() => setDeskFilter('all')}
-                className="mt-4 inline-flex items-center rounded-full bg-[#141413] px-4 py-2 text-xs font-medium text-white hover:bg-[#2C5F4F] transition-colors"
+                className="mt-4 inline-flex items-center rounded-full bg-[#29251F] px-4 py-2 text-xs font-medium text-white hover:bg-[#A5543D] transition-colors"
               >
                 Show All Desks
               </button>
@@ -353,10 +353,10 @@ export function Home() {
                     {/* Quiet Minimal Header: Index · Prefix + Status + Arrow */}
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
-                        <span className="font-mono text-xs text-[#9A9A92]">
+                        <span className="font-mono text-xs text-[#A79D8F]">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="rounded-md bg-[#F2F2EE] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#141413]">
+                        <span className="rounded-md bg-[#F1EBE2] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#29251F]">
                           {service.codePrefix}
                         </span>
                         <StatusPill status={service.deskState} />
@@ -366,7 +366,7 @@ export function Home() {
                         <Link
                           to={`/join/${service.id}`}
                           aria-label={`Open ${service.name}`}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9A9A92] transition-colors group-hover:bg-[#141413] group-hover:text-white"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#A79D8F] transition-colors group-hover:bg-[#29251F] group-hover:text-white"
                         >
                           <ArrowUpRight className="h-4 w-4" />
                         </Link>
@@ -374,36 +374,36 @@ export function Home() {
                     </div>
 
                     {/* Title & Calm Description */}
-                    <h3 className="mt-4 font-display text-xl font-semibold tracking-tight text-[#141413]">
+                    <h3 className="mt-4 font-display text-xl font-semibold tracking-tight text-[#29251F]">
                       {service.name}
                     </h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-[#6E6E68] line-clamp-2 min-h-[42px]">
+                    <p className="mt-1.5 text-sm leading-relaxed text-[#756E63] line-clamp-2 min-h-[42px]">
                       {service.description || 'General student administrative assistance.'}
                     </p>
 
                     {/* Clean Hairline Metrics Row */}
-                    <div className="mt-6 grid grid-cols-2 gap-4 border-t border-[#EFEFEA] pt-5">
+                    <div className="mt-6 grid grid-cols-2 gap-4 border-t border-[#F0E9DE] pt-5">
                       <div>
-                        <p className="text-[11px] text-[#9A9A92]">Active Queue</p>
-                        <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#141413]">
+                        <p className="text-[11px] text-[#A79D8F]">Active Queue</p>
+                        <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#29251F]">
                           {service.activeCount}
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-[#6E6E68] tabular-nums">
+                        <p className="mt-0.5 font-mono text-[11px] text-[#756E63] tabular-nums">
                           {service.waitingCount} wait · {service.inServiceCount} active
                         </p>
                       </div>
-                      <div className="border-l border-[#EFEFEA] pl-4">
-                        <p className="text-[11px] text-[#9A9A92]">
+                      <div className="border-l border-[#F0E9DE] pl-4">
+                        <p className="text-[11px] text-[#A79D8F]">
                           {isClosed ? 'Next Opening' : 'Estimated Turn'}
                         </p>
-                        <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#2C5F4F]">
+                        <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#A5543D]">
                           {isFull
                             ? 'Full'
                             : isClosed
                             ? service.nextOpenLabel.split(' ')[0]
                             : formatEstimatedTurnTime(service.estimatedWaitSec, nowMs)}
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-[#6E6E68] truncate">
+                        <p className="mt-0.5 font-mono text-[11px] text-[#756E63] truncate">
                           {isFull
                             ? 'Auto-reopens soon'
                             : isClosed
@@ -435,7 +435,7 @@ export function Home() {
                     )}
 
                     {isClosed && (
-                      <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#EDF3F0] px-3.5 py-2.5 text-xs text-[#2C5F4F]">
+                      <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#F5E7E0] px-3.5 py-2.5 text-xs text-[#A5543D]">
                         <CalendarClock className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           Closed now · Reserve for{' '}
@@ -456,10 +456,10 @@ export function Home() {
                   </div>
 
                   {/* Quiet Footer Bar */}
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFEFEA] pt-4">
-                    <div className="font-mono text-[11px] text-[#9A9A92] tabular-nums">
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0E9DE] pt-4">
+                    <div className="font-mono text-[11px] text-[#A79D8F] tabular-nums">
                       <span>{service.openingHours}</span>
-                      <span aria-hidden="true" className="mx-1.5 text-[#D4D4CD]">
+                      <span aria-hidden="true" className="mx-1.5 text-[#DED4C7]">
                         ·
                       </span>
                       <span>
@@ -475,7 +475,7 @@ export function Home() {
                       <button
                         type="button"
                         onClick={() => setQuickJoinServiceId(service.id)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#2C5F4F] px-4 py-2 text-xs font-medium text-white hover:bg-[#224B3E] transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#A5543D] px-4 py-2 text-xs font-medium text-white hover:bg-[#85402F] transition-colors whitespace-nowrap shrink-0"
                       >
                         <BookmarkCheck className="h-3.5 w-3.5" />
                         Reserve Token
@@ -487,7 +487,7 @@ export function Home() {
                         className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 ${
                           isPaused
                             ? 'bg-[#A66E1B] hover:bg-[#8C5A14]'
-                            : 'bg-[#141413] hover:bg-[#2C5F4F]'
+                            : 'bg-[#29251F] hover:bg-[#A5543D]'
                         }`}
                       >
                         {isPaused ? 'Reserve Token' : 'Quick Join'}

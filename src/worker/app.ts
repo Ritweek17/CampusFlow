@@ -43,8 +43,12 @@ export function createApiApp() {
     }
   });
 
-  // Gated seed endpoint: works automatically if DB is empty, or when authenticated as ADMIN
+  // Demo seeding is restricted to local development. Production uses one-time secure bootstrap secrets.
   app.post('/api/dev/seed', async (c) => {
+    if (c.env.DEMO_SEED_ENABLED !== 'true') {
+      return c.json({ error: 'Demo seeding is disabled in this deployment.' }, 403);
+    }
+
     const existing = await c.env.DB.prepare(`SELECT COUNT(*) as cnt FROM users`).first<{
       cnt: number;
     }>();

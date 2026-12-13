@@ -22,6 +22,11 @@ export interface WorkerEnv {
   ASSETS: Fetcher;
   JWT_SECRET?: string;
   CAMPUS_TIMEZONE?: string;
+  BOOTSTRAP_ADMIN_EMAIL?: string;
+  BOOTSTRAP_ADMIN_PASSWORD?: string;
+  BOOTSTRAP_STAFF1_PASSWORD?: string;
+  BOOTSTRAP_STAFF2_PASSWORD?: string;
+  DEMO_SEED_ENABLED?: string;
 }
 
 const apiApp = createApiApp();
@@ -102,7 +107,13 @@ export default {
       const db = env.DB as unknown as D1LikeDatabase;
       if (!ensuredInitialSeed) {
         try {
-          await seedCampusDatabase(db, false);
+          await seedCampusDatabase(db, false, {
+            demoData: false,
+            adminEmail: env.BOOTSTRAP_ADMIN_EMAIL,
+            adminPassword: env.BOOTSTRAP_ADMIN_PASSWORD,
+            staff1Password: env.BOOTSTRAP_STAFF1_PASSWORD,
+            staff2Password: env.BOOTSTRAP_STAFF2_PASSWORD,
+          });
           ensuredInitialSeed = true;
         } catch {
           // Allow request to proceed so /api/health reports any migration issue clearly
@@ -114,6 +125,7 @@ export default {
         QUEUE_HUB_CLIENT: createDurableObjectCoordinator(env.QUEUE_HUB),
         JWT_SECRET: env.JWT_SECRET,
         CAMPUS_TIMEZONE: env.CAMPUS_TIMEZONE,
+        DEMO_SEED_ENABLED: env.DEMO_SEED_ENABLED,
       };
       return apiApp.fetch(request, bindings, ctx as unknown as never);
     }

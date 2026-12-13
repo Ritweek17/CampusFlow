@@ -1,0 +1,27 @@
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "getcampusflow",
+	"pages_build_output_dir": "./dist",
+	"compatibility_date": "2026-01-15",
+	"compatibility_flags": ["nodejs_compat"],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "campusflow-db",
+			"database_id": "884dd412-b80d-4a5f-bf31-22f3b2625900"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "QUEUE_HUB",
+				"class_name": "QueueHub",
+				"script_name": "campusflow"
+			}
+		]
+	},
+	"vars": {
+		"CAMPUS_TIMEZONE": "Asia/Kolkata",
+		"DEMO_SEED_ENABLED": "false"
+	}
+}

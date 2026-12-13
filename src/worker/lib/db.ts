@@ -1319,14 +1319,26 @@ function safeJsonParse(raw: string): Record<string, unknown> | null {
 }
 
 /**
- * Seeds users, services, counters, and realistic IST demo activity for today
- * if the database has no users yet (or forces full reseed when `force = true`).
+ * Seeds demo accounts and synthetic IST queue activity locally, or creates
+ * production accounts from private bootstrap credentials without fake queue data.
  */
 export async function seedCampusDatabase(
   db: D1LikeDatabase,
-  force: boolean = false
+  force: boolean = false,
+  options: {
+    demoData?: boolean;
+    adminEmail?: string;
+    adminPassword?: string;
+    staff1Password?: string;
+    staff2Password?: string;
+  } = {}
 ): Promise<{ seeded: boolean; queueDate: string }> {
   const queueDate = getIstQueueDate();
+  const demoData = options.demoData ?? true;
+
+  if (!demoData && (!options.adminEmail || !options.adminPassword || !options.staff1Password || !options.staff2Password)) {
+    return { seeded: false, queueDate };
+  }
 
   if (!force) {
     const existing = await db.prepare(`SELECT COUNT(*) as cnt FROM users`).first<{ cnt: number }>();
@@ -1341,12 +1353,18 @@ export async function seedCampusDatabase(
     await db.prepare(`DELETE FROM users`).run();
   }
 
-  const adminHash = await hashPassword('Admin@123', 'a1b2c3d4e5f60718293a4b5c6d7e8f90');
-  const staff1Hash = await hashPassword('Staff@123', '11223344556677889900aabbccddeeff');
-  const staff2Hash = await hashPassword('Staff@123', 'ffeeddccbbaa00998877665544332211');
+  const adminHash = demoData
+    ? await hashPassword('Admin@123', 'a1b2c3d4e5f60718293a4b5c6d7e8f90')
+    : await hashPassword(options.adminPassword!);
+  const staff1Hash = demoData
+    ? await hashPassword('Staff@123', '11223344556677889900aabbccddeeff')
+    : await hashPassword(options.staff1Password!);
+  const staff2Hash = demoData
+    ? await hashPassword('Staff@123', 'ffeeddccbbaa00998877665544332211')
+    : await hashPassword(options.staff2Password!);
 
   const users = [
-    ['usr_admin_1', 'Dr. Meera Deshmukh', 'admin@campus.edu', adminHash, 'ADMIN'],
+    ['usr_admin_1', demoData ? 'Dr. Meera Deshmukh' : 'Campus Administrator', demoData ? 'admin@campus.edu' : options.adminEmail!, adminHash, 'ADMIN'],
     ['usr_staff_1', 'Rohan Kulkarni', 'staff1@campus.edu', staff1Hash, 'STAFF'],
     ['usr_staff_2', 'Ananya Nair', 'staff2@campus.edu', staff2Hash, 'STAFF'],
   ];
@@ -1430,6 +1448,9 @@ export async function seedCampusDatabase(
       .bind(id, name, svcId, staffId, status)
       .run();
   }
+
+  // Production starts with an empty live queue; synthetic student records remain local-demo only.
+  if (!demoData) return { seeded: true, queueDate };
 
   // Seed realistic today's completed tokens across morning/midday IST hours for analytics & EMA
   const historicalServed: Array<{

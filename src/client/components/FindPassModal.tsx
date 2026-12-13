@@ -79,24 +79,24 @@ export const FindPassModal: React.FC<FindPassModalProps> = ({ open, onClose }) =
       aria-modal="true"
       aria-labelledby="find-pass-title"
       onClick={onClose}
-      className="cf-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#141413]/45 p-0 sm:items-center sm:p-4 backdrop-blur-xs"
+      className="cf-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#29251F]/45 p-0 sm:items-center sm:p-4 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cf-sheet-in w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-[#E8E8E3] bg-white p-6 shadow-2xl"
+        className="cf-sheet-in w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-[#E8DFD3] bg-white p-6 shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#EFEFEA] pb-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[#F0E9DE] pb-4">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-wider text-[#6E6E68]">
+            <p className="font-mono text-[11px] uppercase tracking-wider text-[#756E63]">
               Pass Recovery
             </p>
             <h2
               id="find-pass-title"
-              className="mt-1 font-display text-xl font-semibold text-[#141413]"
+              className="mt-1 font-display text-xl font-semibold text-[#29251F]"
             >
               Find My Pass
             </h2>
-            <p className="mt-0.5 text-xs text-[#6E6E68]">
+            <p className="mt-0.5 text-xs text-[#756E63]">
               Recover today&apos;s digital token by Roll Number, phone, or token code.
             </p>
           </div>
@@ -104,7 +104,7 @@ export const FindPassModal: React.FC<FindPassModalProps> = ({ open, onClose }) =
             type="button"
             onClick={onClose}
             aria-label="Close Find My Pass"
-            className="rounded-full p-1.5 text-[#6E6E68] hover:bg-[#F2F2EE] transition-colors"
+            className="rounded-full p-1.5 text-[#756E63] hover:bg-[#F1EBE2] transition-colors"
           >
             <X className="h-5 w-5" />
           </button>
@@ -113,7 +113,7 @@ export const FindPassModal: React.FC<FindPassModalProps> = ({ open, onClose }) =
         <form onSubmit={handleSubmit} className="mt-4">
           <div className="flex items-center gap-2">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A9A92]" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A79D8F]" />
               <input
                 type="text"
                 autoFocus
@@ -123,20 +123,20 @@ export const FindPassModal: React.FC<FindPassModalProps> = ({ open, onClose }) =
                 autoComplete="off"
                 placeholder="e.g., CS24B042 or DOC-006"
                 aria-label="Roll Number, Phone, or Token Code"
-                className="block min-h-[44px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] pl-10 pr-3.5 py-2 font-mono text-sm text-[#141413] placeholder:font-sans placeholder:text-[#9A9A92] focus:border-[#141413] focus:bg-white focus:outline-none"
+                className="block min-h-[44px] w-full rounded-xl border border-[#E8DFD3] bg-[#F7F3ED] pl-10 pr-3.5 py-2 font-mono text-sm text-[#29251F] placeholder:font-sans placeholder:text-[#A79D8F] focus:border-[#29251F] focus:bg-white focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-[#141413] px-4 py-2 text-xs font-medium text-white hover:bg-[#2C5F4F] disabled:opacity-60 transition-colors"
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-[#29251F] px-4 py-2 text-xs font-medium text-white hover:bg-[#A5543D] disabled:opacity-60 transition-colors"
             >
               {loading ? 'Searching...' : 'Search'}
             </button>
           </div>
 
           {savedIdHint && !searched && (
-            <div className="mt-2.5 flex items-center gap-2 text-xs text-[#6E6E68]">
+            <div className="mt-2.5 flex items-center gap-2 text-xs text-[#756E63]">
               <span>Last used on this device:</span>
               <button
                 type="button"
@@ -144,7 +144,7 @@ export const FindPassModal: React.FC<FindPassModalProps> = ({ open, onClose }) =
                   setQuery(savedIdHint);
                   runSearch(savedIdHint);
                 }}
-                className="font-mono font-semibold text-[#2C5F4F] underline decoration-[#2C5F4F]/40 underline-offset-2 hover:decoration-[#2C5F4F]"
+                className="font-mono font-semibold text-[#A5543D] underline decoration-[#A5543D]/40 underline-offset-2 hover:decoration-[#A5543D]"
               >
                 {savedIdHint}
               </button>
@@ -164,23 +164,23 @@ export const FindPassModal: React.FC<FindPassModalProps> = ({ open, onClose }) =
               {[1, 2].map((n) => (
                 <div
                   key={n}
-                  className="h-16 animate-pulse rounded-2xl border border-[#EFEFEA] bg-[#F8F8F6]"
+                  className="h-16 animate-pulse rounded-2xl border border-[#F0E9DE] bg-[#F7F3ED]"
                 />
               ))}
             </div>
           ) : searched && results.length === 0 && !error ? (
-            <div className="rounded-2xl border border-[#EFEFEA] bg-[#F8F8F6] px-4 py-6 text-center">
-              <Ticket className="mx-auto h-5 w-5 text-[#9A9A92]" />
-              <p className="mt-2 text-sm font-medium text-[#141413]">
+            <div className="rounded-2xl border border-[#F0E9DE] bg-[#F7F3ED] px-4 py-6 text-center">
+              <Ticket className="mx-auto h-5 w-5 text-[#A79D8F]" />
+              <p className="mt-2 text-sm font-medium text-[#29251F]">
                 No matching pass found today
               </p>
-              <p className="mt-0.5 text-xs text-[#6E6E68]">
+              <p className="mt-0.5 text-xs text-[#756E63]">
                 Check the Roll Number, phone number, or token code and try again.
               </p>
             </div>
           ) : results.length > 0 ? (
             <div className="space-y-2">
-              <p className="font-mono text-[11px] text-[#9A9A92]">
+              <p className="font-mono text-[11px] text-[#A79D8F]">
                 {results.length} matching {results.length === 1 ? 'pass' : 'passes'} today
               </p>
               {results.map((token) => (
@@ -188,19 +188,19 @@ export const FindPassModal: React.FC<FindPassModalProps> = ({ open, onClose }) =
                   key={token.id}
                   type="button"
                   onClick={() => handleOpenToken(token)}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E8E8E3] bg-white px-4 py-3 text-left transition-colors hover:border-[#141413] hover:bg-[#F8F8F6]"
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E8DFD3] bg-white px-4 py-3 text-left transition-colors hover:border-[#29251F] hover:bg-[#F7F3ED]"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-base font-semibold tabular-nums text-[#141413]">
+                      <span className="font-mono text-base font-semibold tabular-nums text-[#29251F]">
                         {token.tokenCode}
                       </span>
                       <StatusPill status={token.status} />
                       {token.isReserved && <StatusPill status="RESERVED" />}
                     </div>
-                    <p className="mt-0.5 text-xs text-[#6E6E68] truncate">
-                      <span className="font-medium text-[#141413]">{token.serviceName}</span>
-                      <span className="mx-1.5 text-[#D4D4CD]">·</span>
+                    <p className="mt-0.5 text-xs text-[#756E63] truncate">
+                      <span className="font-medium text-[#29251F]">{token.serviceName}</span>
+                      <span className="mx-1.5 text-[#DED4C7]">·</span>
                       <span className="font-mono">{token.studentIdentifier}</span>
                       {token.status === 'WAITING'
                         ? token.deskState === 'CLOSED'
@@ -214,7 +214,7 @@ export const FindPassModal: React.FC<FindPassModalProps> = ({ open, onClose }) =
                         : ''}
                     </p>
                   </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-[#9A9A92]" />
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[#A79D8F]" />
                 </button>
               ))}
             </div>

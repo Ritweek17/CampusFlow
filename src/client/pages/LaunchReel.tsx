@@ -131,18 +131,18 @@ export function LaunchReel() {
     <Layout maxWidthClass="max-w-5xl">
       {/* Editorial Header */}
       <section className="space-y-3">
-        <p className="font-mono text-xs font-medium tracking-[0.14em] uppercase text-[#2C5F4F]">
+        <p className="font-mono text-xs font-medium tracking-[0.14em] uppercase text-[#A5543D]">
           Launch Reel · Built with brag + Kokoro-82M
         </p>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#141413] sm:text-4xl [text-wrap:balance]">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#29251F] sm:text-4xl [text-wrap:balance]">
             Every CampusFlow feature in 34 kinetic seconds.
           </h1>
-          <p className="font-mono text-xs text-[#6E6E68] tabular-nums shrink-0">
+          <p className="font-mono text-xs text-[#756E63] tabular-nums shrink-0">
             {REEL_META.aspectRatio} · {REEL_META.resolution} · {REEL_META.fps} fps · {REEL_META.durationSec}s
           </p>
         </div>
-        <p className="max-w-2xl text-sm leading-relaxed text-[#6E6E68]">
+        <p className="max-w-2xl text-sm leading-relaxed text-[#756E63]">
           Full-feature kinetic motion graphics with natural Kokoro-82M voiceover, sidechain-ducked
           music, and geometric transitions across Quick Join, Find My Pass, live capacity meters,
           perforated passes, staff workstations, spoken lobby TV displays, and admin analytics.
@@ -151,8 +151,8 @@ export function LaunchReel() {
 
       {/* Primary 16:9 Architectural Video Stage */}
       <section aria-label="Launch video player" className="mt-8">
-        <div className="overflow-hidden rounded-3xl border border-[#2C2C29] bg-[#141413] shadow-sm">
-          <div className="relative aspect-video w-full bg-[#141413]">
+        <div className="overflow-hidden rounded-3xl border border-[#2C2C29] bg-[#29251F] shadow-sm">
+          <div className="relative aspect-video w-full bg-[#29251F]">
             {videoError ? (
               <div className="relative flex h-full w-full flex-col items-center justify-center">
                 <img
@@ -160,16 +160,16 @@ export function LaunchReel() {
                   alt="CampusFlow launch video poster frame"
                   className="h-full w-full object-cover opacity-85"
                 />
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#141413]/70 p-6 text-center text-white">
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#29251F]/70 p-6 text-center text-white">
                   <Film className="mb-3 h-7 w-7 text-[#8EC5B1]" />
                   <p className="font-display text-lg font-semibold">Inline playback unavailable</p>
-                  <p className="mt-1 max-w-md text-xs text-[#D4D4CD]">
+                  <p className="mt-1 max-w-md text-xs text-[#DED4C7]">
                     Download the rendered H.264 MP4 below to watch locally or publish directly.
                   </p>
                   <a
                     href={REEL_META.videoUrl}
                     download="campusflow-launch-reel.mp4"
-                    className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#2C5F4F] px-5 py-2 text-xs font-medium text-white hover:bg-[#224B3E] transition-colors"
+                    className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#A5543D] px-5 py-2 text-xs font-medium text-white hover:bg-[#85402F] transition-colors"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>Download MP4</span>
@@ -196,12 +196,12 @@ export function LaunchReel() {
         </div>
 
         {/* Hairline Action & Export Strip */}
-        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-[#E8E8E3] bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-[#E8DFD3] bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={togglePlay}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#2A2A27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2C5F4F]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#29251F] px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#2A2A27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A5543D]"
             >
               {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               <span>{isPlaying ? 'Pause' : 'Play Film'}</span>
@@ -210,16 +210,16 @@ export function LaunchReel() {
             <button
               type="button"
               onClick={replayFromStart}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-1.5 text-xs font-medium text-[#141413] transition-colors hover:bg-[#EFEFEA]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DFD3] bg-[#F7F3ED] px-3.5 py-1.5 text-xs font-medium text-[#29251F] transition-colors hover:bg-[#F0E9DE]"
             >
-              <RotateCcw className="h-3.5 w-3.5 text-[#6E6E68]" />
+              <RotateCcw className="h-3.5 w-3.5 text-[#756E63]" />
               <span>Replay</span>
             </button>
 
             <a
               href={REEL_META.videoUrl}
               download="campusflow-launch-reel.mp4"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#2C5F4F] px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#224B3E]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#A5543D] px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#85402F]"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Download MP4</span>
@@ -228,35 +228,35 @@ export function LaunchReel() {
             <a
               href={REEL_META.posterUrl}
               download="campusflow-poster.jpg"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141413] transition-colors hover:bg-[#F8F8F6]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DFD3] bg-white px-3.5 py-1.5 text-xs font-medium text-[#29251F] transition-colors hover:bg-[#F7F3ED]"
             >
-              <ImageIcon className="h-3.5 w-3.5 text-[#6E6E68]" />
+              <ImageIcon className="h-3.5 w-3.5 text-[#756E63]" />
               <span>Poster JPG</span>
             </a>
 
             <button
               type="button"
               onClick={handleCopyShare}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141413] transition-colors hover:bg-[#F8F8F6]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DFD3] bg-white px-3.5 py-1.5 text-xs font-medium text-[#29251F] transition-colors hover:bg-[#F7F3ED]"
             >
               {copied ? (
-                <Check className="h-3.5 w-3.5 text-[#2C5F4F]" />
+                <Check className="h-3.5 w-3.5 text-[#A5543D]" />
               ) : (
-                <Copy className="h-3.5 w-3.5 text-[#6E6E68]" />
+                <Copy className="h-3.5 w-3.5 text-[#756E63]" />
               )}
               <span>{copied ? 'Copied Post' : 'Copy Share Post'}</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-3 font-mono text-xs text-[#6E6E68] tabular-nums">
-            <span className="inline-flex items-center gap-1 text-[#2C5F4F]">
+          <div className="flex items-center gap-3 font-mono text-xs text-[#756E63] tabular-nums">
+            <span className="inline-flex items-center gap-1 text-[#A5543D]">
               <Volume2 className="h-3.5 w-3.5" />
               <span>Kokoro af_heart</span>
             </span>
-            <span aria-hidden="true" className="text-[#D4D4CD]">
+            <span aria-hidden="true" className="text-[#DED4C7]">
               ·
             </span>
-            <span className="font-medium text-[#141413]">
+            <span className="font-medium text-[#29251F]">
               {formatClock(currentTime)} / {formatClock(REEL_META.durationSec)}
             </span>
           </div>
@@ -268,16 +268,16 @@ export function LaunchReel() {
         <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
           <h2
             id="storyboard-heading"
-            className="font-display text-xl font-semibold tracking-tight text-[#141413]"
+            className="font-display text-xl font-semibold tracking-tight text-[#29251F]"
           >
             01. Full-Feature Storyboard & Voice Script
           </h2>
-          <p className="text-xs text-[#6E6E68]">
+          <p className="text-xs text-[#756E63]">
             7 beat-locked chapters covering every screen — click any scene to jump directly there.
           </p>
         </div>
 
-        <div className="overflow-hidden rounded-3xl border border-[#E8E8E3] bg-white divide-y divide-[#EFEFEA]">
+        <div className="overflow-hidden rounded-3xl border border-[#E8DFD3] bg-white divide-y divide-[#F0E9DE]">
           {REEL_SCENES.map((scene) => {
             const active = activeSceneId === scene.id;
             return (
@@ -286,43 +286,43 @@ export function LaunchReel() {
                 type="button"
                 onClick={() => seekToScene(scene)}
                 className={`group flex w-full flex-col gap-2.5 px-5 py-4 text-left transition-colors sm:flex-row sm:items-center sm:justify-between sm:gap-6 ${
-                  active ? 'bg-[#EDF3F0]/60' : 'hover:bg-[#F8F8F6]'
+                  active ? 'bg-[#F5E7E0]/60' : 'hover:bg-[#F7F3ED]'
                 }`}
               >
                 <div className="flex items-start gap-4 min-w-0">
                   <span
                     className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
-                      active ? 'text-[#2C5F4F]' : 'text-[#9A9A92] group-hover:text-[#141413]'
+                      active ? 'text-[#A5543D]' : 'text-[#A79D8F] group-hover:text-[#29251F]'
                     }`}
                   >
                     {scene.index}
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                      <span className="font-display text-base font-semibold text-[#141413]">
+                      <span className="font-display text-base font-semibold text-[#29251F]">
                         {scene.title}
                       </span>
-                      <span className="font-mono text-[11px] text-[#2C5F4F]">
+                      <span className="font-mono text-[11px] text-[#A5543D]">
                         {scene.features.join(' · ')}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-[#6E6E68]">{scene.summary}</p>
-                    <p className="mt-1.5 text-xs italic text-[#141413]/85">
+                    <p className="mt-1 text-xs leading-relaxed text-[#756E63]">{scene.summary}</p>
+                    <p className="mt-1.5 text-xs italic text-[#29251F]/85">
                       “{scene.voiceLine}”
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3 pl-8 sm:pl-0 shrink-0">
-                  <span className="font-mono text-xs text-[#6E6E68] tabular-nums">
+                  <span className="font-mono text-xs text-[#756E63] tabular-nums">
                     {scene.startSec.toFixed(2)}s – {scene.endSec.toFixed(2)}s
                   </span>
                   <span
                     aria-hidden="true"
                     className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
                       active
-                        ? 'border-[#2C5F4F] bg-[#2C5F4F] text-white'
-                        : 'border-[#E8E8E3] bg-white text-[#6E6E68] group-hover:border-[#141413] group-hover:text-[#141413]'
+                        ? 'border-[#A5543D] bg-[#A5543D] text-white'
+                        : 'border-[#E8DFD3] bg-white text-[#756E63] group-hover:border-[#29251F] group-hover:text-[#29251F]'
                     }`}
                   >
                     <Play className="h-3 w-3 ml-0.5" />
@@ -336,40 +336,40 @@ export function LaunchReel() {
 
       {/* 02. Share Copy & Installed Skills (brag + Kokoro) */}
       <section aria-labelledby="delivery-heading" className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="flex flex-col justify-between rounded-3xl border border-[#E8E8E3] bg-white p-6 lg:col-span-7">
+        <div className="flex flex-col justify-between rounded-3xl border border-[#E8DFD3] bg-white p-6 lg:col-span-7">
           <div>
             <div className="flex items-center justify-between gap-4">
               <h2
                 id="delivery-heading"
-                className="font-display text-xl font-semibold tracking-tight text-[#141413]"
+                className="font-display text-xl font-semibold tracking-tight text-[#29251F]"
               >
                 02. Launch Share Copy
               </h2>
               <button
                 type="button"
                 onClick={handleCopyShare}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-[#F8F8F6] px-3 py-1 text-xs font-medium text-[#141413] transition-colors hover:bg-[#EFEFEA]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E8DFD3] bg-[#F7F3ED] px-3 py-1 text-xs font-medium text-[#29251F] transition-colors hover:bg-[#F0E9DE]"
               >
                 {copied ? (
-                  <Check className="h-3.5 w-3.5 text-[#2C5F4F]" />
+                  <Check className="h-3.5 w-3.5 text-[#A5543D]" />
                 ) : (
-                  <Copy className="h-3.5 w-3.5 text-[#6E6E68]" />
+                  <Copy className="h-3.5 w-3.5 text-[#756E63]" />
                 )}
                 <span>{copied ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
-            <p className="mt-1 text-xs text-[#6E6E68]">
+            <p className="mt-1 text-xs text-[#756E63]">
               Ready-to-post launch summary covering all CampusFlow capabilities with required audio credits.
             </p>
 
-            <div className="mt-4 rounded-2xl border border-[#EFEFEA] bg-[#F8F8F6] p-4">
-              <p className="whitespace-pre-line text-sm leading-relaxed text-[#141413]">
+            <div className="mt-4 rounded-2xl border border-[#F0E9DE] bg-[#F7F3ED] p-4">
+              <p className="whitespace-pre-line text-sm leading-relaxed text-[#29251F]">
                 {shareCopy}
               </p>
             </div>
           </div>
 
-          <div className="mt-5 flex flex-col gap-2 border-t border-[#EFEFEA] pt-4 text-xs text-[#6E6E68] sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-5 flex flex-col gap-2 border-t border-[#F0E9DE] pt-4 text-xs text-[#756E63] sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <p>
                 {REEL_META.musicCredit} · {REEL_META.sfxCredit}
@@ -380,7 +380,7 @@ export function LaunchReel() {
               href={REEL_META.planUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 font-medium text-[#2C5F4F] hover:underline shrink-0"
+              className="inline-flex items-center gap-1.5 font-medium text-[#A5543D] hover:underline shrink-0"
             >
               <FileText className="h-3.5 w-3.5" />
               <span>View brag-plan.md</span>
@@ -388,24 +388,24 @@ export function LaunchReel() {
           </div>
         </div>
 
-        <div className="rounded-3xl border border-[#E8E8E3] bg-white p-6 lg:col-span-5">
-          <h3 className="font-display text-lg font-semibold tracking-tight text-[#141413]">
+        <div className="rounded-3xl border border-[#E8DFD3] bg-white p-6 lg:col-span-5">
+          <h3 className="font-display text-lg font-semibold tracking-tight text-[#29251F]">
             Installed brag &amp; Kokoro Skills
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-[#6E6E68]">
-            Combines <span className="font-mono text-[#141413]">brag</span> motion-graphics craft
-            with local <span className="font-mono text-[#141413]">kokoro</span> neural narration.
+          <p className="mt-1 text-xs leading-relaxed text-[#756E63]">
+            Combines <span className="font-mono text-[#29251F]">brag</span> motion-graphics craft
+            with local <span className="font-mono text-[#29251F]">kokoro</span> neural narration.
           </p>
 
           <ol className="mt-5 space-y-4">
             {PIPELINE_STAGES.map((stage) => (
               <li key={stage.step} className="flex items-start gap-3">
-                <span className="mt-0.5 font-mono text-xs font-semibold text-[#2C5F4F] tabular-nums">
+                <span className="mt-0.5 font-mono text-xs font-semibold text-[#A5543D] tabular-nums">
                   {stage.step}
                 </span>
                 <div>
-                  <p className="text-sm font-medium text-[#141413]">{stage.name}</p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-[#6E6E68]">{stage.detail}</p>
+                  <p className="text-sm font-medium text-[#29251F]">{stage.name}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-[#756E63]">{stage.detail}</p>
                 </div>
               </li>
             ))}
