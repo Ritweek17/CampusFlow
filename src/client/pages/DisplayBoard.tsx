@@ -58,11 +58,48 @@ function loadSavedAudioMode(): DisplayAudioMode {
   }
 }
 
+const DisplayClock = React.memo(function DisplayClock() {
+  const [clock, setClock] = useState(() => formatIstClock());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setClock(formatIstClock());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <span className="font-mono text-sm sm:text-lg font-medium tabular-nums text-white whitespace-nowrap">
+      {clock}
+    </span>
+  );
+});
+
+const MemoQrCanvas = React.memo(function MemoQrCanvas({
+  value,
+  size,
+}: {
+  value: string;
+  size: number;
+}) {
+  return (
+    <QRCodeCanvas
+      value={value}
+      size={size}
+      level="M"
+      marginSize={4}
+      boostLevel={false}
+      fgColor="#000000"
+      bgColor="#FFFFFF"
+      className="block [image-rendering:pixelated]"
+    />
+  );
+});
+
 export function DisplayBoard() {
   const { pushToast } = useToast();
 
   const [snapshot, setSnapshot] = useState<DisplaySnapshot | null>(null);
-  const [clock, setClock] = useState(() => formatIstClock());
   const [soundOn, setSoundOn] = useState(false);
   const [audioMode, setAudioMode] = useState<DisplayAudioMode>(() => loadSavedAudioMode());
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -94,10 +131,11 @@ export function DisplayBoard() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [manageMode, setManageMode] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
+  const [loginEmail, setLoginEmail] = useState('admin@campus.edu');
+  const [loginPassword, setLoginPassword] = useState('Admin@123');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
+  const [loginDemoKey, setLoginDemoKey] = useState<string | null>(null);
 
   const [busyCounterId, setBusyCounterId] = useState<string | null>(null);
   const [addServiceId, setAddServiceId] = useState<string>('');
@@ -135,9 +173,8 @@ export function DisplayBoard() {
       .then(({ user: u }) => setUser(u))
       .catch(() => setUser(null));
     const timer = window.setInterval(() => {
-      setClock(formatIstClock());
       setNowMs(Date.now());
-    }, 1000);
+    }, 15_000);
     return () => window.clearInterval(timer);
   }, [fetchSnapshot]);
 
@@ -232,12 +269,12 @@ export function DisplayBoard() {
     setManageMode(true);
   };
 
-  const handleQuickLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const signInOperator = async (email: string, password: string, demoKey?: string) => {
     setLoginError(null);
     setLoginLoading(true);
+    setLoginDemoKey(demoKey ?? null);
     try {
-      const { user: loggedIn } = await api.login(loginEmail.trim(), loginPassword);
+      const { user: loggedIn } = await api.login(email.trim(), password);
       setUser(loggedIn);
       setLoginModalOpen(false);
       setManageMode(true);
@@ -250,7 +287,13 @@ export function DisplayBoard() {
       setLoginError(err instanceof Error ? err.message : 'Sign-in failed.');
     } finally {
       setLoginLoading(false);
+      setLoginDemoKey(null);
     }
+  };
+
+  const handleQuickLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await signInOperator(loginEmail, loginPassword);
   };
 
   const handleSetCounterStatus = async (counterId: string, status: CounterStatus) => {
@@ -452,9 +495,7 @@ export function DisplayBoard() {
             <span className="font-mono tabular-nums">{snapshot?.queueDate ?? ''} · IST</span>
           </div>
 
-          <span className="font-mono text-sm sm:text-lg font-medium tabular-nums text-white whitespace-nowrap">
-            {clock}
-          </span>
+          <DisplayClock />
 
           <button
             type="button"
@@ -863,16 +904,7 @@ export function DisplayBoard() {
                 className="group relative mt-3 rounded-2xl border-2 border-[#141413] bg-white p-2.5 hover:border-[#2C5F4F] transition-colors"
               >
                 <div ref={compactQrWrapRef} className="leading-none">
-                  <QRCodeCanvas
-                    value={scanUrl}
-                    size={196}
-                    level="M"
-                    marginSize={4}
-                    boostLevel={false}
-                    fgColor="#000000"
-                    bgColor="#FFFFFF"
-                    className="block [image-rendering:pixelated]"
-                  />
+                  <MemoQrCanvas value={scanUrl} size={196} />
                 </div>
                 <span className="absolute bottom-2.5 right-2.5 rounded-lg bg-[#141413]/85 p-1 text-white opacity-0 group-hover:opacity-100 transition-opacity">
                   <Maximize2 className="h-3.5 w-3.5" />
@@ -1057,16 +1089,7 @@ export function DisplayBoard() {
                 ref={modalQrWrapRef}
                 className="rounded-2xl border-2 border-[#141413] bg-white p-3 leading-none"
               >
-                <QRCodeCanvas
-                  value={scanUrl}
-                  size={300}
-                  level="M"
-                  marginSize={4}
-                  boostLevel={false}
-                  fgColor="#000000"
-                  bgColor="#FFFFFF"
-                  className="block [image-rendering:pixelated]"
-                />
+                <MemoQrCanvas value={scanUrl} size={300} />
               </div>
             </div>
 
@@ -1350,35 +1373,39 @@ export function DisplayBoard() {
 
               {loginError && <p className="text-xs font-medium text-[#E06C6C]">{loginError}</p>}
 
-              {import.meta.env.DEV && <div className="flex items-center gap-2 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginEmail('admin@campus.edu');
-                    setLoginPassword('Admin@123');
-                  }}
-                  className="rounded-full border border-[#2C2C29] bg-[#141413] px-3 py-1 text-[#E8E8E3] hover:border-[#8EC5B1]"
-                >
-                  Admin Demo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginEmail('staff1@campus.edu');
-                    setLoginPassword('Staff@123');
-                  }}
-                  className="rounded-full border border-[#2C2C29] bg-[#141413] px-3 py-1 text-[#E8E8E3] hover:border-[#8EC5B1]"
-                >
-                  Staff Demo
-                </button>
-              </div>}
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-[#9A9A92]">
+                  One-Click Demo Sign-In
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {[
+                    { key: 'admin', label: 'Admin', email: 'admin@campus.edu', pass: 'Admin@123' },
+                    { key: 'staff1', label: 'Staff 1', email: 'staff1@campus.edu', pass: 'Staff@123' },
+                    { key: 'staff2', label: 'Staff 2', email: 'staff2@campus.edu', pass: 'Staff@123' },
+                  ].map((acct) => (
+                    <button
+                      key={acct.key}
+                      type="button"
+                      disabled={loginLoading}
+                      onClick={() => {
+                        setLoginEmail(acct.email);
+                        setLoginPassword(acct.pass);
+                        void signInOperator(acct.email, acct.pass, acct.key);
+                      }}
+                      className="rounded-full border border-[#2C2C29] bg-[#141413] px-3 py-1 text-[#E8E8E3] hover:border-[#8EC5B1] disabled:opacity-50"
+                    >
+                      {loginDemoKey === acct.key ? 'Signing in...' : acct.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <button
                 type="submit"
                 disabled={loginLoading}
                 className="flex h-10 w-full items-center justify-center rounded-full bg-[#2C5F4F] text-xs font-medium text-white hover:bg-[#224B3E] disabled:opacity-60"
               >
-                {loginLoading ? 'Signing in...' : 'Unlock Controls'}
+                {loginLoading && !loginDemoKey ? 'Signing in...' : 'Unlock Controls'}
               </button>
             </form>
           </div>

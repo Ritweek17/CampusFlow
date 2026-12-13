@@ -12,7 +12,7 @@ import {
   Ticket,
 } from 'lucide-react';
 import type { ServiceWithStats, TokenStatusDetail } from '../../worker/lib/types';
-import { api } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import { useQueueSocket } from '../lib/socket';
 import { formatEstimatedTurnTime, formatEta } from '../lib/format';
 import { CapacityMeter } from '../components/CapacityMeter';
@@ -42,6 +42,28 @@ export function Home() {
     return () => window.clearInterval(id);
   }, []);
 
+  const refreshSavedToken = useCallback(async () => {
+    const storedTokenId = window.localStorage.getItem(ACTIVE_TOKEN_STORAGE_KEY);
+    if (!storedTokenId) {
+      setSavedToken(null);
+      return;
+    }
+    try {
+      const { token } = await api.getTokenStatus(storedTokenId);
+      if (token && ['WAITING', 'CALLED', 'SERVING', 'SKIPPED'].includes(token.status)) {
+        setSavedToken(token);
+      } else {
+        window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
+        setSavedToken(null);
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
+        setSavedToken(null);
+      }
+    }
+  }, []);
+
   const fetchServices = useCallback(async () => {
     try {
       const res = await api.getServices();
@@ -56,41 +78,30 @@ export function Home() {
     }
   }, []);
 
-  useEffect(() => {
+  const refreshAll = useCallback(() => {
     fetchServices();
+    refreshSavedToken();
+  }, [fetchServices, refreshSavedToken]);
 
-    const storedTokenId = window.localStorage.getItem(ACTIVE_TOKEN_STORAGE_KEY);
-    if (storedTokenId) {
-      api
-        .getTokenStatus(storedTokenId)
-        .then(({ token }) => {
-          if (token && ['WAITING', 'CALLED', 'SERVING', 'SKIPPED'].includes(token.status)) {
-            setSavedToken(token);
-          } else {
-            window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
-          }
-        })
-        .catch(() => {
-          window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
-        });
-    }
-  }, [fetchServices]);
+  useEffect(() => {
+    refreshAll();
+  }, [refreshAll]);
 
   const socketState = useQueueSocket({
     rooms: ['display:campus'],
     onMessage: (msg) => {
       if (msg.type === 'queue:slot_freed') {
         pushToast('Slot Free — Queue Reopened', msg.message, 'success');
-        fetchServices();
+        refreshAll();
       } else if (
         msg.type === 'queue:updated' ||
         msg.type === 'display:refresh' ||
         msg.type === 'token:called'
       ) {
-        fetchServices();
+        refreshAll();
       }
     },
-    onPollFallback: fetchServices,
+    onPollFallback: refreshAll,
   });
 
   const safeServices = useMemo(() => (Array.isArray(services) ? services : []), [services]);

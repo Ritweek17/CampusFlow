@@ -3,9 +3,7 @@ import { z } from 'zod';
 import type { AppBindings, CounterRow } from '../lib/types.ts';
 import type { AppVariables } from '../middleware/auth.ts';
 import {
-  buildTokenStatusDetail,
-  getSkippedTokensForService,
-  getWaitingTokensForService,
+  getCounterQueueDetails,
   listCountersWithDetails,
 } from '../lib/db.ts';
 import { broadcastServiceQueueChange } from '../lib/broadcast.ts';
@@ -27,26 +25,12 @@ counterRoutes.get('/', async (c) => {
 // Returns waiting & skipped queues for a counter's assigned service
 counterRoutes.get('/:id/queue', async (c) => {
   const counterId = c.req.param('id');
-  const counter = await c.env.DB.prepare(`SELECT * FROM counters WHERE id = ? LIMIT 1`)
-    .bind(counterId)
-    .first<CounterRow>();
-  if (!counter) {
+  const queue = await getCounterQueueDetails(c.env.DB, counterId);
+  if (!queue) {
     return c.json({ error: 'Counter not found.' }, 404);
   }
 
-  const waitingRows = await getWaitingTokensForService(c.env.DB, counter.service_id);
-  const skippedRows = await getSkippedTokensForService(c.env.DB, counter.service_id);
-
-  const waiting = [];
-  for (const row of waitingRows) {
-    waiting.push(await buildTokenStatusDetail(c.env.DB, row));
-  }
-  const skipped = [];
-  for (const row of skippedRows) {
-    skipped.push(await buildTokenStatusDetail(c.env.DB, row));
-  }
-
-  return c.json({ waiting, skipped });
+  return c.json(queue);
 });
 
 counterRoutes.patch('/:id/status', async (c) => {

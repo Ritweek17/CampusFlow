@@ -89,9 +89,26 @@ adminRoutes.post('/services', async (c) => {
     )
     .run();
 
-  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus'], { type: 'display:refresh' });
-  const services = await listServicesWithStats(c.env.DB, true);
-  return c.json({ service: services.find((s) => s.id === id), services }, 201);
+  // Auto-provision a default OPEN counter so new services work immediately on Staff Desk, Display Board, and status toggles
+  const countRow = await c.env.DB.prepare(`SELECT COUNT(*) as cnt FROM counters`).first<{
+    cnt: number;
+  }>();
+  const nextCounterNum = Number(countRow?.cnt ?? 0) + 1;
+  await c.env.DB.prepare(
+    `INSERT INTO counters (id, name, service_id, current_staff_id, status)
+     VALUES (?, ?, ?, NULL, 'OPEN')`
+  )
+    .bind(generateId('cnt'), `Counter ${nextCounterNum}`, id)
+    .run();
+
+  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus', `service:${id}`], {
+    type: 'display:refresh',
+  });
+  const [services, counters] = await Promise.all([
+    listServicesWithStats(c.env.DB, true),
+    listCountersWithDetails(c.env.DB),
+  ]);
+  return c.json({ service: services.find((s) => s.id === id), services, counters }, 201);
 });
 
 adminRoutes.patch('/services/:id', async (c) => {
@@ -130,9 +147,28 @@ adminRoutes.patch('/services/:id', async (c) => {
 
   // Synchronize counter statuses when Admin toggles deskState directly from Services
   if (parsed.data.deskState) {
-    await c.env.DB.prepare(`UPDATE counters SET status = ? WHERE service_id = ?`)
-      .bind(parsed.data.deskState, id)
-      .run();
+    const existingCounterCount = await c.env.DB.prepare(
+      `SELECT COUNT(*) as cnt FROM counters WHERE service_id = ?`
+    )
+      .bind(id)
+      .first<{ cnt: number }>();
+
+    if (Number(existingCounterCount?.cnt ?? 0) === 0) {
+      const totalCntRow = await c.env.DB.prepare(`SELECT COUNT(*) as cnt FROM counters`).first<{
+        cnt: number;
+      }>();
+      const nextNum = Number(totalCntRow?.cnt ?? 0) + 1;
+      await c.env.DB.prepare(
+        `INSERT INTO counters (id, name, service_id, current_staff_id, status)
+         VALUES (?, ?, ?, NULL, ?)`
+      )
+        .bind(generateId('cnt'), `Counter ${nextNum}`, id, parsed.data.deskState)
+        .run();
+    } else {
+      await c.env.DB.prepare(`UPDATE counters SET status = ? WHERE service_id = ?`)
+        .bind(parsed.data.deskState, id)
+        .run();
+    }
     if (parsed.data.deskState !== 'CLOSED' && parsed.data.isActive === undefined) {
       nextActive = 1;
     }
@@ -151,21 +187,16 @@ adminRoutes.patch('/services/:id', async (c) => {
     .bind(nextName, nextDesc, nextDef, nextHours, nextOpen, nextCapacity, nextActive, id)
     .run();
 
-  const services = await listServicesWithStats(c.env.DB, true);
+  const [services, counters] = await Promise.all([
+    listServicesWithStats(c.env.DB, true),
+    listCountersWithDetails(c.env.DB),
+  ]);
   const updatedService = services.find((s) => s.id === id);
 
   await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus', `service:${id}`], {
     type: 'display:refresh',
   });
-  if (updatedService) {
-    await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus', `service:${id}`], {
-      type: 'queue:updated',
-      serviceId: id,
-      waitingCount: updatedService.waitingCount,
-      rollingAvgSec: updatedService.rollingAvgSec,
-    });
-  }
-  return c.json({ service: updatedService, services });
+  return c.json({ service: updatedService, services, counters });
 });
 
 adminRoutes.post('/counters', async (c) => {
@@ -190,13 +221,22 @@ adminRoutes.post('/counters', async (c) => {
     .bind(id, parsed.data.name, parsed.data.serviceId, parsed.data.status)
     .run();
 
-  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus'], { type: 'display:refresh' });
-  const counters = await listCountersWithDetails(c.env.DB);
-  return c.json({ counter: counters.find((item) => item.id === id), counters }, 201);
+  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus', `service:${parsed.data.serviceId}`], {
+    type: 'display:refresh',
+  });
+  const [counters, services] = await Promise.all([
+    listCountersWithDetails(c.env.DB),
+    listServicesWithStats(c.env.DB, true),
+  ]);
+  return c.json({ counter: counters.find((item) => item.id === id), counters, services }, 201);
 });
 
 adminRoutes.delete('/counters/:id', async (c) => {
   const id = c.req.param('id');
+  const existingCounter = await c.env.DB.prepare(`SELECT service_id FROM counters WHERE id = ? LIMIT 1`)
+    .bind(id)
+    .first<{ service_id: string }>();
+
   const active = await c.env.DB.prepare(
     `SELECT id, token_code FROM tokens WHERE counter_id = ? AND status IN ('CALLED', 'SERVING') LIMIT 1`
   )
@@ -215,9 +255,14 @@ adminRoutes.delete('/counters/:id', async (c) => {
   await c.env.DB.prepare(`UPDATE tokens SET counter_id = NULL WHERE counter_id = ?`).bind(id).run();
   await c.env.DB.prepare(`DELETE FROM counters WHERE id = ?`).bind(id).run();
 
-  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus'], { type: 'display:refresh' });
-  const counters = await listCountersWithDetails(c.env.DB);
-  return c.json({ ok: true, counters });
+  const rooms = ['display:campus'];
+  if (existingCounter?.service_id) rooms.push(`service:${existingCounter.service_id}`);
+  await c.env.QUEUE_HUB_CLIENT.broadcast(rooms, { type: 'display:refresh' });
+  const [counters, services] = await Promise.all([
+    listCountersWithDetails(c.env.DB),
+    listServicesWithStats(c.env.DB, true),
+  ]);
+  return c.json({ ok: true, counters, services });
 });
 
 adminRoutes.get('/analytics', async (c) => {
@@ -226,11 +271,9 @@ adminRoutes.get('/analytics', async (c) => {
 });
 
 adminRoutes.post('/reseed', async (c) => {
-  const demoSession = c.get('user')?.demo === true;
-  if (!demoSession && c.env.DEMO_SEED_ENABLED !== 'true') {
-    return c.json({ error: 'Demo reseeding is disabled in this deployment.' }, 403);
-  }
-  const result = await seedCampusDatabase(c.env.DB, true, { demoData: demoSession });
-  await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus'], { type: 'display:refresh' });
+  const result = await seedCampusDatabase(c.env.DB, true);
+  const { results: svcRows } = await c.env.DB.prepare(`SELECT id FROM services`).all<{ id: string }>();
+  const rooms = ['display:campus', ...svcRows.map((s) => `service:${s.id}`)];
+  await c.env.QUEUE_HUB_CLIENT.broadcast(rooms, { type: 'display:refresh' });
   return c.json({ ok: true, ...result });
 });

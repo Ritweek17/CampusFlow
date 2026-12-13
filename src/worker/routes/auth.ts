@@ -45,7 +45,7 @@ authRoutes.post('/login', async (c) => {
   const jwt = await signJwt(authUser, secret);
   setAuthCookie(c, jwt);
 
-  return c.json({ user: authUser });
+  return c.json({ user: authUser, token: jwt });
 });
 
 authRoutes.post('/demo-login', async (c) => {

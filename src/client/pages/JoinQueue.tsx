@@ -16,7 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { ServiceWithStats, TokenStatusDetail } from '../../worker/lib/types';
-import { api } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import { useQueueSocket } from '../lib/socket';
 import {
   formatCountdownMs,
@@ -114,9 +114,11 @@ export function JoinQueue() {
       if (fresh.status === 'SERVED' || fresh.status === 'CANCELLED') {
         window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
       }
-    } catch {
-      window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
-      setToken(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
+        setToken(null);
+      }
     }
   }, []);
 
@@ -149,10 +151,12 @@ export function JoinQueue() {
           setOtherActiveToken(null);
         }
       })
-      .catch(() => {
-        window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
-        setToken(null);
-        setOtherActiveToken(null);
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 404) {
+          window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
+          setToken(null);
+          setOtherActiveToken(null);
+        }
       })
       .finally(() => setHydrating(false));
   }, [fetchServices, serviceId, searchParams]);

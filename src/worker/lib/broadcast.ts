@@ -27,10 +27,6 @@ export async function broadcastServiceQueueChange(
     rollingAvgSec,
   });
 
-  await hub.broadcast(['display:campus'], {
-    type: 'display:refresh',
-  });
-
   // Push fresh position/ETA to waiting token rooms & position alerts when <= 2
   const limit = Math.min(waiting.length, 10);
   for (let idx = 0; idx < limit; idx++) {

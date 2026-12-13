@@ -10,3 +10,4 @@ coverage/
 pages/dist/
 .data/
 .wrangler/
+.aistudio/

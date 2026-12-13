@@ -48,7 +48,7 @@ export interface AdminAnalyticsResponse {
   }>;
 }
 
-class ApiError extends Error {
+export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
     super(message);
@@ -56,17 +56,29 @@ class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+// Held strictly in JS module memory (never written to localStorage/sessionStorage)
+// so embedded iframes with strict cookie policies stay authenticated throughout the SPA session.
+let inMemoryBearerToken: string | null = null;
+const inFlightGets = new Map<string, Promise<unknown>>();
+
+async function executeRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? 'GET').toUpperCase();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'CampusFlow',
+  };
+  if (inMemoryBearerToken) {
+    headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+  }
+  if (init?.headers && typeof init.headers === 'object' && !Array.isArray(init.headers)) {
+    Object.assign(headers, init.headers as Record<string, string>);
+  }
+
   const res = await fetch(path, {
     credentials: 'include',
     cache: 'no-store',
     ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'CampusFlow',
-      ...(init?.headers ?? {}),
-    },
+    headers,
   });
 
   const contentType = res.headers.get('content-type') || '';
@@ -84,6 +96,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && path !== '/api/auth/login') {
+      inMemoryBearerToken = null;
+    }
     const message =
       data && typeof data.error === 'string'
         ? data.error
@@ -101,6 +116,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase();
+  if (method === 'GET') {
+    const existing = inFlightGets.get(path);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+    const pending = executeRequest<T>(path, init).finally(() => {
+      inFlightGets.delete(path);
+    });
+    inFlightGets.set(path, pending);
+    return pending;
+  }
+  return executeRequest<T>(path, init);
+}
+
 export const api = {
   // Health
   getHealth: () =>
@@ -109,17 +140,20 @@ export const api = {
     ),
 
   // Auth
-  login: (email: string, password: string) =>
-    request<{ user: AuthUser }>('/api/auth/login', {
+  login: async (email: string, password: string) => {
+    const res = await request<{ user: AuthUser; token?: string }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
-    }),
-  loginDemo: (role: 'admin' | 'staff1' | 'staff2') =>
-    request<{ user: AuthUser }>('/api/auth/demo-login', {
-      method: 'POST',
-      body: JSON.stringify({ role }),
-    }),
-  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+    });
+    if (typeof res.token === 'string' && res.token.length > 0) {
+      inMemoryBearerToken = res.token;
+    }
+    return { user: res.user };
+  },
+  logout: async () => {
+    inMemoryBearerToken = null;
+    return request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+  },
   getMe: () => request<{ user: AuthUser | null }>('/api/auth/me'),
 
   // Public services & student tokens
@@ -197,7 +231,11 @@ export const api = {
     nextOpenLabel?: string;
     maxQueueCapacity?: number;
   }) =>
-    request<{ service: ServiceWithStats; services: ServiceWithStats[] }>('/api/admin/services', {
+    request<{
+      service: ServiceWithStats;
+      services: ServiceWithStats[];
+      counters?: CounterWithDetails[];
+    }>('/api/admin/services', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -214,30 +252,34 @@ export const api = {
       deskState?: CounterStatus;
     }
   ) =>
-    request<{ service: ServiceWithStats; services: ServiceWithStats[] }>(
-      `/api/admin/services/${encodeURIComponent(id)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      }
-    ),
+    request<{
+      service: ServiceWithStats;
+      services: ServiceWithStats[];
+      counters?: CounterWithDetails[];
+    }>(`/api/admin/services/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   createAdminCounter: (payload: {
     name: string;
     serviceId: string;
     status?: CounterStatus;
   }) =>
-    request<{ counter: CounterWithDetails; counters: CounterWithDetails[] }>(
-      '/api/admin/counters',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+    request<{
+      counter: CounterWithDetails;
+      counters: CounterWithDetails[];
+      services?: ServiceWithStats[];
+    }>('/api/admin/counters', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   deleteAdminCounter: (id: string) =>
-    request<{ ok: boolean; counters: CounterWithDetails[] }>(
-      `/api/admin/counters/${encodeURIComponent(id)}`,
-      { method: 'DELETE' }
-    ),
+    request<{
+      ok: boolean;
+      counters: CounterWithDetails[];
+      services?: ServiceWithStats[];
+    }>(`/api/admin/counters/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getAdminAnalytics: () => request<AdminAnalyticsResponse>('/api/admin/analytics'),
-  reseedDemo: () => request<{ ok: boolean; queueDate: string }>('/api/admin/reseed', { method: 'POST' }),
+  reseedDemo: () =>
+    request<{ ok: boolean; queueDate: string }>('/api/admin/reseed', { method: 'POST' }),
 };

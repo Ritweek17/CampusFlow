@@ -49,11 +49,6 @@ export function StaffDesk() {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  useEffect(() => {
     api
       .getMe()
       .then(({ user: u }) => setUser(u))
@@ -143,6 +138,13 @@ export function StaffDesk() {
   });
 
   const activeToken = selectedCounter?.currentToken ?? null;
+
+  // Tick every 1s only while an active stopwatch or skipped grace countdown is visible
+  const needsFastClock = Boolean(activeToken) || skippedQueue.length > 0;
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), needsFastClock ? 1000 : 30_000);
+    return () => window.clearInterval(id);
+  }, [needsFastClock]);
 
   const handleStatusChange = async (nextStatus: CounterStatus) => {
     if (!selectedCounter) return;
@@ -267,7 +269,7 @@ export function StaffDesk() {
 
   const openTransferModal = useCallback(() => {
     if (!activeToken) return;
-    const other = services.find((s) => s.id !== activeToken.serviceId);
+    const other = services.find((s) => s.id !== activeToken.serviceId && !s.isQueueFull);
     setTargetServiceId(other?.id ?? '');
     setTransferModalOpen(true);
   }, [activeToken, services]);

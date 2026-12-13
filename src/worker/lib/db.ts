@@ -171,51 +171,156 @@ export async function computeServiceDeskState(
   };
 }
 
+interface AggregatedCounts {
+  waitingByService: Map<string, number>;
+  inServiceByService: Map<string, number>;
+  openCountersByService: Map<string, number>;
+  pausedCountersByService: Map<string, number>;
+  totalCountersByService: Map<string, number>;
+}
+
+async function fetchAggregatedServiceStats(
+  db: D1LikeDatabase,
+  queueDate: string
+): Promise<AggregatedCounts> {
+  const [tokenAgg, counterAgg] = await Promise.all([
+    db
+      .prepare(
+        `SELECT service_id, status, COUNT(*) as cnt
+         FROM tokens
+         WHERE queue_date = ? AND status IN ('WAITING', 'CALLED', 'SERVING')
+         GROUP BY service_id, status`
+      )
+      .bind(queueDate)
+      .all<{ service_id: string; status: TokenStatus; cnt: number }>(),
+    db
+      .prepare(
+        `SELECT service_id, status, COUNT(*) as cnt
+         FROM counters
+         GROUP BY service_id, status`
+      )
+      .all<{ service_id: string; status: CounterStatus; cnt: number }>(),
+  ]);
+
+  const waitingByService = new Map<string, number>();
+  const inServiceByService = new Map<string, number>();
+  for (const r of tokenAgg.results) {
+    const cnt = Number(r.cnt ?? 0);
+    if (r.status === 'WAITING') {
+      waitingByService.set(r.service_id, (waitingByService.get(r.service_id) ?? 0) + cnt);
+    } else {
+      inServiceByService.set(r.service_id, (inServiceByService.get(r.service_id) ?? 0) + cnt);
+    }
+  }
+
+  const openCountersByService = new Map<string, number>();
+  const pausedCountersByService = new Map<string, number>();
+  const totalCountersByService = new Map<string, number>();
+  for (const r of counterAgg.results) {
+    const cnt = Number(r.cnt ?? 0);
+    totalCountersByService.set(r.service_id, (totalCountersByService.get(r.service_id) ?? 0) + cnt);
+    if (r.status === 'OPEN') {
+      openCountersByService.set(r.service_id, (openCountersByService.get(r.service_id) ?? 0) + cnt);
+    } else if (r.status === 'PAUSED') {
+      pausedCountersByService.set(
+        r.service_id,
+        (pausedCountersByService.get(r.service_id) ?? 0) + cnt
+      );
+    }
+  }
+
+  return {
+    waitingByService,
+    inServiceByService,
+    openCountersByService,
+    pausedCountersByService,
+    totalCountersByService,
+  };
+}
+
+function deriveServiceDeskState(
+  serviceId: string,
+  maxQueueCapacity: number,
+  agg: AggregatedCounts
+) {
+  const waitingCount = agg.waitingByService.get(serviceId) ?? 0;
+  const inServiceCount = agg.inServiceByService.get(serviceId) ?? 0;
+  const activeCount = waitingCount + inServiceCount;
+  const openCounters = agg.openCountersByService.get(serviceId) ?? 0;
+  const pausedCounters = agg.pausedCountersByService.get(serviceId) ?? 0;
+  const totalCounters = agg.totalCountersByService.get(serviceId) ?? 0;
+  const isQueueFull = activeCount >= maxQueueCapacity;
+
+  const deskState: DeskState = isQueueFull
+    ? 'FULL'
+    : openCounters > 0
+    ? 'OPEN'
+    : pausedCounters > 0
+    ? 'PAUSED'
+    : totalCounters === 0
+    ? 'OPEN'
+    : 'CLOSED';
+
+  return {
+    openCounters,
+    pausedCounters,
+    totalCounters,
+    waitingCount,
+    inServiceCount,
+    activeCount,
+    isQueueFull,
+    deskState,
+  };
+}
+
+function mapServiceRowWithAgg(svc: ServiceRow, agg: AggregatedCounts): ServiceWithStats {
+  const maxQueueCapacity = Math.max(1, Math.min(999, Number(svc.max_queue_capacity ?? 999)));
+  const stats = deriveServiceDeskState(svc.id, maxQueueCapacity, agg);
+
+  return {
+    id: svc.id,
+    name: svc.name,
+    codePrefix: svc.code_prefix,
+    description: svc.description ?? '',
+    defaultServiceSec: Number(svc.default_service_sec),
+    rollingAvgSec: Number(svc.rolling_avg_sec),
+    openingHours: svc.opening_hours ?? '09:30 AM – 04:30 PM',
+    nextOpenLabel: svc.next_open_label ?? 'Tomorrow 09:30 AM IST',
+    maxQueueCapacity,
+    availableSlots: Math.max(0, maxQueueCapacity - stats.activeCount),
+    isQueueFull: stats.isQueueFull,
+    isActive: Number(svc.is_active) === 1,
+    waitingCount: stats.waitingCount,
+    inServiceCount: stats.inServiceCount,
+    activeCount: stats.activeCount,
+    openCounters: stats.openCounters,
+    pausedCounters: stats.pausedCounters,
+    totalCounters: stats.totalCounters,
+    deskState: stats.deskState,
+    estimatedWaitSec: computeEtaSec(
+      stats.waitingCount + 1,
+      Number(svc.rolling_avg_sec),
+      stats.openCounters
+    ),
+  };
+}
+
 export async function listServicesWithStats(
   db: D1LikeDatabase,
-  includeInactive: boolean = false
+  includeInactive: boolean = false,
+  precomputedAgg?: AggregatedCounts
 ): Promise<ServiceWithStats[]> {
   const queueDate = getIstQueueDate();
   const query = includeInactive
     ? `SELECT * FROM services ORDER BY created_at ASC`
     : `SELECT * FROM services WHERE is_active = 1 ORDER BY created_at ASC`;
 
-  const { results: services } = await db.prepare(query).all<ServiceRow>();
-  const out: ServiceWithStats[] = [];
+  const [{ results: services }, agg] = await Promise.all([
+    db.prepare(query).all<ServiceRow>(),
+    precomputedAgg ? Promise.resolve(precomputedAgg) : fetchAggregatedServiceStats(db, queueDate),
+  ]);
 
-  for (const svc of services) {
-    const maxQueueCapacity = Math.max(1, Math.min(999, Number(svc.max_queue_capacity ?? 999)));
-    const stats = await computeServiceDeskState(db, svc.id, maxQueueCapacity, queueDate);
-
-    out.push({
-      id: svc.id,
-      name: svc.name,
-      codePrefix: svc.code_prefix,
-      description: svc.description ?? '',
-      defaultServiceSec: Number(svc.default_service_sec),
-      rollingAvgSec: Number(svc.rolling_avg_sec),
-      openingHours: svc.opening_hours ?? '09:30 AM – 04:30 PM',
-      nextOpenLabel: svc.next_open_label ?? 'Tomorrow 09:30 AM IST',
-      maxQueueCapacity,
-      availableSlots: Math.max(0, maxQueueCapacity - stats.activeCount),
-      isQueueFull: stats.isQueueFull,
-      isActive: Number(svc.is_active) === 1,
-      waitingCount: stats.waitingCount,
-      inServiceCount: stats.inServiceCount,
-      activeCount: stats.activeCount,
-      openCounters: stats.openCounters,
-      pausedCounters: stats.pausedCounters,
-      totalCounters: stats.totalCounters,
-      deskState: stats.deskState,
-      estimatedWaitSec: computeEtaSec(
-        stats.waitingCount + 1,
-        Number(svc.rolling_avg_sec),
-        stats.openCounters
-      ),
-    });
-  }
-
-  return out;
+  return services.map((svc) => mapServiceRowWithAgg(svc, agg));
 }
 
 export async function getTokensAheadCount(
@@ -612,53 +717,164 @@ export async function getSkippedTokensForService(
   return results;
 }
 
-export async function listCountersWithDetails(db: D1LikeDatabase): Promise<CounterWithDetails[]> {
-  const queueDate = getIstQueueDate();
-  const { results: rows } = await db
-    .prepare(
-      `SELECT
-         c.id, c.name, c.service_id, c.current_staff_id, c.status,
-         s.name as service_name, s.code_prefix as service_code_prefix,
-         s.opening_hours as opening_hours, s.next_open_label as next_open_label,
-         s.max_queue_capacity as max_queue_capacity,
-         u.name as staff_name
-       FROM counters c
-       JOIN services s ON s.id = c.service_id
-       LEFT JOIN users u ON u.id = c.current_staff_id
-       ORDER BY c.created_at ASC`
-    )
-    .all<{
-      id: string;
-      name: string;
-      service_id: string;
-      current_staff_id: string | null;
-      status: CounterStatus;
-      service_name: string;
-      service_code_prefix: string;
-      opening_hours: string | null;
-      next_open_label: string | null;
-      max_queue_capacity: number | null;
-      staff_name: string | null;
-    }>();
+function buildTokenDetailFromContext(
+  token: TokenRow,
+  service: {
+    name: string;
+    codePrefix: string;
+    rollingAvgSec: number;
+    openingHours: string;
+    nextOpenLabel: string;
+    deskState: DeskState;
+    openCounters: number;
+  },
+  counterName: string | null,
+  positionAhead: number
+): TokenStatusDetail {
+  const etaSec =
+    token.status === 'WAITING'
+      ? computeEtaSec(positionAhead + 1, service.rollingAvgSec, service.openCounters)
+      : 0;
 
-  const out: CounterWithDetails[] = [];
-  for (const row of rows) {
-    const activeToken = await db
+  let graceExpiresAt: string | null = null;
+  let canRequeue = false;
+  if (token.status === 'SKIPPED' && token.skipped_at) {
+    const skippedMs = parseTimestampMs(token.skipped_at);
+    const expiresMs = skippedMs + GRACE_PERIOD_MS;
+    graceExpiresAt = new Date(expiresMs).toISOString();
+    canRequeue = Number(token.requeue_count) === 0 && Date.now() <= expiresMs;
+  }
+
+  return {
+    id: token.id,
+    tokenCode: token.token_code,
+    sequenceNumber: Number(token.sequence_number),
+    queueDate: token.queue_date,
+    studentIdentifier: token.student_identifier,
+    studentName: token.student_name,
+    serviceId: token.service_id,
+    serviceName: service.name,
+    serviceCodePrefix: service.codePrefix,
+    counterId: token.counter_id,
+    counterName,
+    status: token.status,
+    priority: Number(token.priority),
+    isReserved: Number(token.is_reserved ?? 0) === 1,
+    deskState: service.deskState,
+    deskOpeningHours: service.openingHours,
+    deskNextOpenLabel: service.nextOpenLabel,
+    requeueCount: Number(token.requeue_count),
+    positionAhead,
+    etaSec,
+    createdAt: token.created_at,
+    calledAt: token.called_at,
+    servingStartedAt: token.serving_started_at,
+    completedAt: token.completed_at,
+    skippedAt: token.skipped_at,
+    graceExpiresAt,
+    canRequeue,
+  };
+}
+
+export async function getCounterQueueDetails(
+  db: D1LikeDatabase,
+  counterId: string
+): Promise<{ waiting: TokenStatusDetail[]; skipped: TokenStatusDetail[] } | null> {
+  const counter = await db
+    .prepare(`SELECT * FROM counters WHERE id = ? LIMIT 1`)
+    .bind(counterId)
+    .first<CounterRow>();
+  if (!counter) return null;
+
+  const queueDate = getIstQueueDate();
+  const [service, waitingRows, skippedRows, agg] = await Promise.all([
+    getServiceById(db, counter.service_id),
+    getWaitingTokensForService(db, counter.service_id, queueDate),
+    getSkippedTokensForService(db, counter.service_id, queueDate),
+    fetchAggregatedServiceStats(db, queueDate),
+  ]);
+
+  const maxQueueCapacity = Math.max(1, Math.min(999, Number(service?.max_queue_capacity ?? 999)));
+  const deskStats = deriveServiceDeskState(counter.service_id, maxQueueCapacity, agg);
+  const serviceCtx = {
+    name: service?.name ?? 'Unknown Service',
+    codePrefix: service?.code_prefix ?? 'TKN',
+    rollingAvgSec: Number(service?.rolling_avg_sec ?? 180),
+    openingHours: service?.opening_hours ?? '09:30 AM – 04:30 PM',
+    nextOpenLabel: service?.next_open_label ?? 'Tomorrow 09:30 AM IST',
+    deskState: deskStats.deskState,
+    openCounters: deskStats.openCounters,
+  };
+
+  // Waiting rows are already sorted by priority DESC, sort_timestamp ASC, created_at ASC
+  const waiting = waitingRows.map((row, idx) =>
+    buildTokenDetailFromContext(row, serviceCtx, null, idx)
+  );
+  const skipped = skippedRows.map((row) =>
+    buildTokenDetailFromContext(row, serviceCtx, counter.name, 0)
+  );
+
+  return { waiting, skipped };
+}
+
+export async function listCountersWithDetails(
+  db: D1LikeDatabase,
+  precomputedAgg?: AggregatedCounts
+): Promise<CounterWithDetails[]> {
+  const queueDate = getIstQueueDate();
+  const [{ results: rows }, { results: activeTokens }, agg] = await Promise.all([
+    db
+      .prepare(
+        `SELECT
+           c.id, c.name, c.service_id, c.current_staff_id, c.status,
+           s.name as service_name, s.code_prefix as service_code_prefix,
+           s.rolling_avg_sec as rolling_avg_sec,
+           s.opening_hours as opening_hours, s.next_open_label as next_open_label,
+           s.max_queue_capacity as max_queue_capacity,
+           u.name as staff_name
+         FROM counters c
+         JOIN services s ON s.id = c.service_id
+         LEFT JOIN users u ON u.id = c.current_staff_id
+         ORDER BY c.created_at ASC`
+      )
+      .all<{
+        id: string;
+        name: string;
+        service_id: string;
+        current_staff_id: string | null;
+        status: CounterStatus;
+        service_name: string;
+        service_code_prefix: string;
+        rolling_avg_sec: number;
+        opening_hours: string | null;
+        next_open_label: string | null;
+        max_queue_capacity: number | null;
+        staff_name: string | null;
+      }>(),
+    db
       .prepare(
         `SELECT * FROM tokens
-         WHERE counter_id = ? AND queue_date = ? AND status IN ('CALLED', 'SERVING')
-         ORDER BY called_at DESC
-         LIMIT 1`
+         WHERE queue_date = ? AND status IN ('CALLED', 'SERVING') AND counter_id IS NOT NULL
+         ORDER BY called_at DESC`
       )
-      .bind(row.id, queueDate)
-      .first<TokenRow>();
+      .bind(queueDate)
+      .all<TokenRow>(),
+    precomputedAgg ? Promise.resolve(precomputedAgg) : fetchAggregatedServiceStats(db, queueDate),
+  ]);
 
-    const waitingCount = await countWaitingForService(db, row.service_id, queueDate);
-    const inServiceCount = await countInServiceForService(db, row.service_id, queueDate);
-    const activeCount = waitingCount + inServiceCount;
+  const activeByCounter = new Map<string, TokenRow>();
+  for (const tok of activeTokens) {
+    if (tok.counter_id && !activeByCounter.has(tok.counter_id)) {
+      activeByCounter.set(tok.counter_id, tok);
+    }
+  }
+
+  return rows.map((row) => {
     const maxQueueCapacity = Math.max(1, Math.min(999, Number(row.max_queue_capacity ?? 999)));
+    const deskStats = deriveServiceDeskState(row.service_id, maxQueueCapacity, agg);
+    const activeToken = activeByCounter.get(row.id) ?? null;
 
-    out.push({
+    return {
       id: row.id,
       name: row.name,
       serviceId: row.service_id,
@@ -667,17 +883,31 @@ export async function listCountersWithDetails(db: D1LikeDatabase): Promise<Count
       openingHours: row.opening_hours ?? '09:30 AM – 04:30 PM',
       nextOpenLabel: row.next_open_label ?? 'Tomorrow 09:30 AM IST',
       maxQueueCapacity,
-      isQueueFull: activeCount >= maxQueueCapacity,
+      isQueueFull: deskStats.isQueueFull,
       currentStaffId: row.current_staff_id,
       currentStaffName: row.staff_name,
       status: row.status,
-      currentToken: activeToken ? await buildTokenStatusDetail(db, activeToken) : null,
-      waitingCount,
-      inServiceCount,
-      activeCount,
-    });
-  }
-  return out;
+      currentToken: activeToken
+        ? buildTokenDetailFromContext(
+            activeToken,
+            {
+              name: row.service_name,
+              codePrefix: row.service_code_prefix,
+              rollingAvgSec: Number(row.rolling_avg_sec ?? 180),
+              openingHours: row.opening_hours ?? '09:30 AM – 04:30 PM',
+              nextOpenLabel: row.next_open_label ?? 'Tomorrow 09:30 AM IST',
+              deskState: deskStats.deskState,
+              openCounters: deskStats.openCounters,
+            },
+            row.name,
+            0
+          )
+        : null,
+      waitingCount: deskStats.waitingCount,
+      inServiceCount: deskStats.inServiceCount,
+      activeCount: deskStats.activeCount,
+    };
+  });
 }
 
 /**
@@ -954,6 +1184,7 @@ export async function executeTransferToken(
            counter_id = NULL,
            status = 'WAITING',
            priority = 1,
+           is_reserved = 0,
            sort_timestamp = ?,
            called_at = NULL,
            serving_started_at = NULL
@@ -1080,8 +1311,11 @@ export async function executeRequeueToken(
 
 export async function getDisplaySnapshot(db: D1LikeDatabase): Promise<DisplaySnapshot> {
   const queueDate = getIstQueueDate();
-  const counters = await listCountersWithDetails(db);
-  const services = await listServicesWithStats(db, false);
+  const agg = await fetchAggregatedServiceStats(db, queueDate);
+  const [counters, services] = await Promise.all([
+    listCountersWithDetails(db, agg),
+    listServicesWithStats(db, false, agg),
+  ]);
   const serviceMap = new Map(services.map((s) => [s.id, s]));
 
   const nowServing = counters

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Lock, Play } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Lock } from 'lucide-react';
 import type { AuthUser } from '../../worker/lib/types';
 import { api } from '../lib/api';
 
@@ -10,24 +11,57 @@ interface StaffLoginCardProps {
   onSuccess: (user: AuthUser) => void;
 }
 
+const DEMO_ACCOUNTS = [
+  {
+    label: 'Admin · Dr. Meera Deshmukh',
+    email: 'admin@campus.edu',
+    password: 'Admin@123',
+    role: 'ADMIN' as const,
+  },
+  {
+    label: 'Staff 1 · Rohan Kulkarni',
+    email: 'staff1@campus.edu',
+    password: 'Staff@123',
+    role: 'STAFF' as const,
+  },
+  {
+    label: 'Staff 2 · Ananya Nair',
+    email: 'staff2@campus.edu',
+    password: 'Staff@123',
+    role: 'STAFF' as const,
+  },
+];
+
 export function StaffLoginCard({
   title,
   subtitle,
   requiredRole,
   onSuccess,
 }: StaffLoginCardProps) {
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [quickSigningEmail, setQuickSigningEmail] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const signInWithCredentials = async (
+    targetEmail: string,
+    targetPassword: string,
+    isQuickDemo: boolean
+  ) => {
     setError(null);
     setLoading(true);
+    if (isQuickDemo) {
+      setQuickSigningEmail(targetEmail);
+    }
     try {
-      const { user } = await api.login(email.trim(), password);
+      const { user } = await api.login(targetEmail.trim(), targetPassword);
       if (requiredRole === 'ADMIN' && user.role !== 'ADMIN') {
+        if (isQuickDemo) {
+          navigate('/staff');
+          return;
+        }
         setError('This console requires an Admin account. Sign in with an Admin credential.');
         return;
       }
@@ -36,40 +70,36 @@ export function StaffLoginCard({
       setError(err instanceof Error ? err.message : 'Sign-in failed.');
     } finally {
       setLoading(false);
+      setQuickSigningEmail(null);
     }
   };
 
-  const handleDemoLogin = async (role: 'admin' | 'staff1' | 'staff2') => {
-    setError(null);
-    setLoading(true);
-    try {
-      const { user } = await api.loginDemo(role);
-      if (requiredRole === 'ADMIN' && user.role !== 'ADMIN') {
-        setError('This console requires an Admin demo account.');
-        return;
-      }
-      onSuccess(user);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Demo sign-in failed.');
-    } finally {
-      setLoading(false);
-    }
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await signInWithCredentials(email, password, false);
+  };
+
+  const handleQuickLogin = async (demoEmail: string, demoPassword: string) => {
+    if (loading) return;
+    setEmail(demoEmail);
+    setPassword(demoPassword);
+    await signInWithCredentials(demoEmail, demoPassword, true);
   };
 
   return (
     <div className="mx-auto max-w-md">
       <div className="cf-card rounded-3xl p-7 sm:p-8">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F1EBE2] text-[#29251F]">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F2F2EE] text-[#141413]">
           <Lock className="h-4 w-4" />
         </div>
-        <h1 className="mt-5 font-display text-2xl font-semibold tracking-tight text-[#29251F]">
+        <h1 className="mt-5 font-display text-2xl font-semibold tracking-tight text-[#141413]">
           {title}
         </h1>
-        <p className="mt-1.5 text-sm text-[#756E63]">{subtitle}</p>
+        <p className="mt-1.5 text-sm text-[#6E6E68]">{subtitle}</p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="login-email" className="block text-xs font-medium text-[#29251F]">
+            <label htmlFor="login-email" className="block text-xs font-medium text-[#141413]">
               Campus Email
             </label>
             <input
@@ -80,12 +110,12 @@ export function StaffLoginCard({
               placeholder="staff1@campus.edu"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8DFD3] bg-[#F7F3ED] px-3.5 py-2 text-sm text-[#29251F] focus:border-[#29251F] focus:bg-white focus:outline-none"
+              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2 text-sm text-[#141413] focus:border-[#141413] focus:bg-white focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="login-password" className="block text-xs font-medium text-[#29251F]">
+            <label htmlFor="login-password" className="block text-xs font-medium text-[#141413]">
               Password
             </label>
             <input
@@ -96,7 +126,7 @@ export function StaffLoginCard({
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8DFD3] bg-[#F7F3ED] px-3.5 py-2 text-sm text-[#29251F] focus:border-[#29251F] focus:bg-white focus:outline-none"
+              className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3.5 py-2 text-sm text-[#141413] focus:border-[#141413] focus:bg-white focus:outline-none"
             />
           </div>
 
@@ -109,36 +139,42 @@ export function StaffLoginCard({
           <button
             type="submit"
             disabled={loading}
-            className="flex min-h-[46px] w-full items-center justify-center rounded-full bg-[#29251F] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#A5543D] disabled:opacity-60 transition-colors"
+            className="flex min-h-[46px] w-full items-center justify-center rounded-full bg-[#141413] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#2C5F4F] disabled:opacity-60 transition-colors"
           >
-            {loading ? 'Signing in...' : 'Sign In'}
+            {loading && !quickSigningEmail ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
       </div>
 
-      <div className="cf-card mt-4 rounded-2xl p-5 text-xs text-[#756E63]">
-        <div className="flex items-center justify-between gap-3">
-          <p className="font-medium text-[#29251F]">Demo accounts</p>
-          <span className="rounded-full bg-[#F5E7E0] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#85402F]">
-            Isolated sandbox
-          </span>
-        </div>
-        <p className="mt-1">One click opens a fully interactive sample workspace. Changes stay separate from live queues.</p>
+      <div className="cf-card mt-4 rounded-2xl p-5 text-xs text-[#6E6E68]">
+        <p className="font-medium text-[#141413]">Quick Login · Demo Accounts</p>
         <div className="mt-3 space-y-1.5">
-          {requiredRole !== 'ADMIN' && <>
-            <button type="button" disabled={loading} onClick={() => handleDemoLogin('staff1')} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-[#F7F3ED] px-3.5 py-2.5 text-left transition-colors hover:bg-[#F5E7E0] disabled:opacity-60">
-              <span className="font-medium text-[#29251F]">Staff · Rohan Kulkarni</span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#A5543D]"><Play className="h-3 w-3 fill-current" /> Open demo</span>
-            </button>
-            <button type="button" disabled={loading} onClick={() => handleDemoLogin('staff2')} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-[#F7F3ED] px-3.5 py-2.5 text-left transition-colors hover:bg-[#F5E7E0] disabled:opacity-60">
-              <span className="font-medium text-[#29251F]">Staff · Ananya Nair</span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#A5543D]"><Play className="h-3 w-3 fill-current" /> Open demo</span>
-            </button>
-          </>}
-          {(requiredRole === 'ADMIN' || !requiredRole) && <button type="button" disabled={loading} onClick={() => handleDemoLogin('admin')} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-[#F7F3ED] px-3.5 py-2.5 text-left transition-colors hover:bg-[#F5E7E0] disabled:opacity-60">
-            <span className="font-medium text-[#29251F]">Admin · Dr. Meera Deshmukh</span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#A5543D]"><Play className="h-3 w-3 fill-current" /> Open demo</span>
-          </button>}
+          {DEMO_ACCOUNTS.map((acct) => {
+            const isSigningThis = quickSigningEmail === acct.email;
+            const switchesToStaff = requiredRole === 'ADMIN' && acct.role === 'STAFF';
+            return (
+              <button
+                key={acct.email}
+                type="button"
+                disabled={loading}
+                onClick={() => handleQuickLogin(acct.email, acct.password)}
+                className="flex w-full items-center justify-between rounded-xl bg-[#F8F8F6] px-3.5 py-2.5 text-left hover:bg-[#EDF3F0] disabled:opacity-60 transition-colors"
+              >
+                <span className="font-medium text-[#141413]">{acct.label}</span>
+                <span
+                  className={`font-mono text-[11px] ${
+                    acct.role === 'ADMIN' ? 'text-[#2C5F4F]' : 'text-[#6E6E68]'
+                  }`}
+                >
+                  {isSigningThis
+                    ? 'Signing in...'
+                    : switchesToStaff
+                    ? `${acct.email} → Staff`
+                    : acct.email}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>
