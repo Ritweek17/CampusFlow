@@ -33,6 +33,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  demo?: boolean;
 }
 
 export interface ServiceRow {
@@ -302,8 +303,10 @@ export interface QueueHubCoordinator {
 
 export interface AppBindings {
   DB: D1LikeDatabase;
+  DEMO_DB?: D1LikeDatabase;
   QUEUE_HUB_CLIENT: QueueHubCoordinator;
   JWT_SECRET?: string;
   CAMPUS_TIMEZONE?: string;
   DEMO_SEED_ENABLED?: string;
+  DEMO_ACCESS_ENABLED?: string;
 }

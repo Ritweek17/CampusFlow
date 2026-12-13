@@ -6,6 +6,7 @@ import type {
 } from '@cloudflare/workers-types';
 import { createApiApp } from './app.ts';
 import { seedCampusDatabase } from './lib/db.ts';
+import { getAuthenticatedUserFromRequest } from './middleware/auth.ts';
 import type {
   AppBindings,
   D1LikeDatabase,
@@ -18,6 +19,7 @@ export { QueueHub } from './durable/QueueHub.ts';
 
 export interface WorkerEnv {
   DB: D1Database;
+  DEMO_DB?: D1Database;
   QUEUE_HUB: DurableObjectNamespace;
   ASSETS: Fetcher;
   JWT_SECRET?: string;
@@ -27,10 +29,12 @@ export interface WorkerEnv {
   BOOTSTRAP_STAFF1_PASSWORD?: string;
   BOOTSTRAP_STAFF2_PASSWORD?: string;
   DEMO_SEED_ENABLED?: string;
+  DEMO_ACCESS_ENABLED?: string;
 }
 
 const apiApp = createApiApp();
 let ensuredInitialSeed = false;
+let ensuredDemoSeed = false;
 
 function createDurableObjectCoordinator(namespace: DurableObjectNamespace): QueueHubCoordinator {
   const getStub = () => {
@@ -104,8 +108,26 @@ export default {
 
     // REST API handled by shared Hono app
     if (url.pathname.startsWith('/api/')) {
-      const db = env.DB as unknown as D1LikeDatabase;
-      if (!ensuredInitialSeed) {
+      const requestUser = await getAuthenticatedUserFromRequest(request, env.JWT_SECRET);
+      const isDemoUser = requestUser?.demo === true;
+      const demoDb = env.DEMO_DB as unknown as D1LikeDatabase | undefined;
+      if (isDemoUser && (!demoDb || env.DEMO_ACCESS_ENABLED !== 'true')) {
+        return Response.json({ error: 'Demo access is unavailable.' }, { status: 403 });
+      }
+
+      if (
+        url.pathname === '/api/auth/demo-login' &&
+        request.method === 'POST' &&
+        demoDb &&
+        env.DEMO_ACCESS_ENABLED === 'true' &&
+        !ensuredDemoSeed
+      ) {
+        await seedCampusDatabase(demoDb, false, { demoData: true });
+        ensuredDemoSeed = true;
+      }
+
+      const db = (isDemoUser ? demoDb : env.DB) as unknown as D1LikeDatabase;
+      if (!isDemoUser && !ensuredInitialSeed) {
         try {
           await seedCampusDatabase(db, false, {
             demoData: false,
@@ -122,10 +144,12 @@ export default {
 
       const bindings: AppBindings = {
         DB: db,
+        DEMO_DB: demoDb,
         QUEUE_HUB_CLIENT: createDurableObjectCoordinator(env.QUEUE_HUB),
         JWT_SECRET: env.JWT_SECRET,
         CAMPUS_TIMEZONE: env.CAMPUS_TIMEZONE,
         DEMO_SEED_ENABLED: env.DEMO_SEED_ENABLED,
+        DEMO_ACCESS_ENABLED: env.DEMO_ACCESS_ENABLED,
       };
       return apiApp.fetch(request, bindings, ctx as unknown as never);
     }

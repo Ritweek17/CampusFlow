@@ -25,3 +25,7 @@ The default deploy script now deploys Pages. Use `bun run deploy:workers` only t
 Production demo seeding, demo login shortcuts, and demo reseeding are disabled. The first API request creates the initial admin and staff accounts from these secrets and leaves the queue empty. The admin email is `admin@campus.edu`; generated passwords are available in the ignored `.dev.vars` file on the deployment machine. Keep that file private and never commit it.
 
 The local MP4 source is `public/brag/brag.mp4`.
+
+## Showcase demo accounts
+
+The Staff and Admin sign-in screens offer one-click demo sessions. These use the separate `campusflow-demo-db` D1 binding, which is initialized with synthetic queue data on the first demo login. Demo sessions are read-only and do not connect to the live QueueHub. Keep `DEMO_ACCESS_ENABLED` set to `true` only when the public showcase should offer demo sign-in.

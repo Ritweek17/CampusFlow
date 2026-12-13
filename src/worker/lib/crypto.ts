@@ -107,6 +107,7 @@ export interface JwtClaims {
   email: string;
   name: string;
   role: UserRole;
+  demo?: boolean;
   iat: number;
   exp: number;
 }
@@ -123,6 +124,7 @@ export async function signJwt(
     email: user.email,
     name: user.name,
     role: user.role,
+    demo: user.demo,
     iat: now,
     exp: now + ttlSeconds,
   };
@@ -181,6 +183,7 @@ export async function verifyJwt(token: string, secret: string): Promise<AuthUser
       email: claims.email,
       name: claims.name,
       role: claims.role,
+      demo: claims.demo === true,
     };
   } catch {
     return null;

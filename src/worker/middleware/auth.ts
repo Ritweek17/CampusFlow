@@ -51,13 +51,25 @@ export function clearAuthCookie(c: AppContext): void {
 }
 
 export async function getAuthenticatedUser(c: AppContext): Promise<AuthUser | null> {
-  const cookieToken = getCookie(c, AUTH_COOKIE_NAME);
-  const authHeader = c.req.header('authorization');
+  return getAuthenticatedUserFromRequest(c.req.raw, c.env?.JWT_SECRET);
+}
+
+export async function getAuthenticatedUserFromRequest(
+  request: Request,
+  jwtSecret?: string
+): Promise<AuthUser | null> {
+  const cookieToken = request.headers
+    .get('cookie')
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${AUTH_COOKIE_NAME}=`))
+    ?.slice(AUTH_COOKIE_NAME.length + 1);
+  const authHeader = request.headers.get('authorization');
   const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
   const token = cookieToken || bearerToken;
   if (!token) return null;
 
-  const secret = getJwtSecret(c.env?.JWT_SECRET);
+  const secret = getJwtSecret(jwtSecret);
   return verifyJwt(token, secret);
 }
 

@@ -3,12 +3,20 @@
 	"name": "getcampusflow",
 	"pages_build_output_dir": "./dist",
 	"compatibility_date": "2026-01-15",
-	"compatibility_flags": ["nodejs_compat"],
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "campusflow-db",
 			"database_id": "884dd412-b80d-4a5f-bf31-22f3b2625900"
+		},
+		{
+			"binding": "DEMO_DB",
+			"database_name": "campusflow-demo-db",
+			"database_id": "9d07253e-586f-4dc0-9abc-b75df564fbab",
+			"migrations_dir": "../migrations"
 		}
 	],
 	"durable_objects": {
@@ -22,6 +30,7 @@
 	},
 	"vars": {
 		"CAMPUS_TIMEZONE": "Asia/Kolkata",
-		"DEMO_SEED_ENABLED": "false"
+		"DEMO_SEED_ENABLED": "false",
+		"DEMO_ACCESS_ENABLED": "true"
 	}
 }

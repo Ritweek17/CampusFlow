@@ -114,6 +114,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
+  loginDemo: (role: 'admin' | 'staff1' | 'staff2') =>
+    request<{ user: AuthUser }>('/api/auth/demo-login', {
+      method: 'POST',
+      body: JSON.stringify({ role }),
+    }),
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
   getMe: () => request<{ user: AuthUser | null }>('/api/auth/me'),
 
