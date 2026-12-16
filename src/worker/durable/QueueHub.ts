@@ -8,6 +8,7 @@ import {
   executeCallNext,
   executeRequeueToken,
   executeTransferToken,
+  joinQueueToken,
 } from '../lib/db.ts';
 
 export interface QueueHubEnv {
@@ -67,6 +68,24 @@ export class QueueHub {
       : url.pathname;
 
     // 2. Serialized atomic queue operations
+    if (request.method === 'POST' && operationPath === '/internal/join') {
+      const {
+        serviceId,
+        studentIdentifier,
+        studentName,
+        reserveForClosed,
+      } = (await request.json()) as {
+        serviceId: string;
+        studentIdentifier: string;
+        studentName?: string;
+        reserveForClosed?: boolean;
+      };
+      const result = await this.ctx.blockConcurrencyWhile(() =>
+        joinQueueToken(db, serviceId, studentIdentifier, studentName, reserveForClosed)
+      );
+      return Response.json(result);
+    }
+
     if (request.method === 'POST' && operationPath === '/internal/call-next') {
       const { counterId, actorId } = (await request.json()) as {
         counterId: string;

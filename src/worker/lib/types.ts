@@ -272,7 +272,17 @@ export interface D1LikeDatabase {
  * Abstract coordinator implemented by Cloudflare Durable Object `QueueHub`
  * in Workers and by `LocalQueueHub` in the Node.js preview server.
  */
+export type JoinQueueResult =
+  | { ok: true; token: TokenStatusDetail; alreadyActive: boolean }
+  | { ok: false; status: number; error: string };
+
 export interface QueueHubCoordinator {
+  joinQueueToken(
+    serviceId: string,
+    studentIdentifier: string,
+    studentName?: string,
+    reserveForClosed?: boolean
+  ): Promise<JoinQueueResult>;
   callNext(counterId: string, actorId: string): Promise<
     | { ok: true; token: TokenStatusDetail; counterName: string; serviceName: string }
     | { ok: false; status: number; error: string }

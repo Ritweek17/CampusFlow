@@ -10,6 +10,7 @@ import { getAuthenticatedUserFromRequest } from './middleware/auth.ts';
 import type {
   AppBindings,
   D1LikeDatabase,
+  JoinQueueResult,
   QueueHubCoordinator,
   QueueWsMessage,
   TokenStatusDetail,
@@ -48,6 +49,15 @@ function createDurableObjectCoordinator(
     demoSession ? `/internal/demo${path.slice('/internal'.length)}` : path;
 
   return {
+    async joinQueueToken(serviceId, studentIdentifier, studentName, reserveForClosed) {
+      const res = await getStub().fetch(`https://queue-hub${internalPath('/internal/join')}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serviceId, studentIdentifier, studentName, reserveForClosed }),
+      });
+      return (await res.json()) as JoinQueueResult;
+    },
+
     async callNext(counterId: string, actorId: string) {
       const res = await getStub().fetch(`https://queue-hub${internalPath('/internal/call-next')}`, {
         method: 'POST',
