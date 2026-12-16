@@ -3,6 +3,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type {
   D1LikeDatabase,
+  JoinQueueResult,
   QueueHubCoordinator,
   QueueWsMessage,
 } from '../worker/lib/types.ts';
@@ -10,6 +11,7 @@ import {
   executeCallNext,
   executeRequeueToken,
   executeTransferToken,
+  joinQueueToken,
 } from '../worker/lib/db.ts';
 
 /**
@@ -90,6 +92,17 @@ export class LocalQueueHub implements QueueHubCoordinator {
       () => undefined
     );
     return next;
+  }
+
+  joinQueueToken(
+    serviceId: string,
+    studentIdentifier: string,
+    studentName?: string,
+    reserveForClosed?: boolean
+  ): Promise<JoinQueueResult> {
+    return this.enqueue(() =>
+      joinQueueToken(this.db, serviceId, studentIdentifier, studentName, reserveForClosed)
+    );
   }
 
   callNext(counterId: string, actorId: string) {

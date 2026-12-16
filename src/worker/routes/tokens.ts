@@ -4,7 +4,6 @@ import type { AppBindings } from '../lib/types.ts';
 import type { AppVariables } from '../middleware/auth.ts';
 import {
   getTokenStatusById,
-  joinQueueToken,
   lookupTokensByQuery,
   transitionTokenState,
 } from '../lib/db.ts';
@@ -40,8 +39,7 @@ tokenRoutes.post('/join', async (c) => {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input.' }, 400);
   }
 
-  const result = await joinQueueToken(
-    c.env.DB,
+  const result = await c.env.QUEUE_HUB_CLIENT.joinQueueToken(
     parsed.data.serviceId,
     parsed.data.studentIdentifier,
     parsed.data.studentName,
