@@ -4,6 +4,8 @@ The public frontend and API run on Cloudflare Pages in advanced Worker mode. The
 
 The public Pages project is `getcampusflow.pages.dev`. The Pages Worker serves requests only when the hostname matches that exact production URL, so deployment-specific preview hostnames return 404. The previous `campusflow-4oq.pages.dev` project has been removed.
 
+The root `wrangler.jsonc` is the Pages configuration used by Git deployments. Its output directory, `pages/dist`, matches the connected Pages build command. The retained standalone Worker configuration lives in `wrangler.worker.jsonc` and is used by `bun run deploy:workers`.
+
 ## First-time Pages setup
 
 The Pages project is already created. Upload the private runtime and bootstrap secrets once:

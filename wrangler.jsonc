@@ -1,54 +1,37 @@
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "campusflow",
-	"workers_dev": false,
-	"preview_urls": false,
-	"main": "src/worker/index.ts",
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "getcampusflow",
+	"pages_build_output_dir": "./pages/dist",
 	"compatibility_date": "2026-01-15",
 	"compatibility_flags": [
 		"nodejs_compat"
 	],
-	"assets": {
-		"directory": "./dist",
-		"binding": "ASSETS",
-		"not_found_handling": "single-page-application",
-		"run_worker_first": [
-			"/api/*",
-			"/ws"
-		]
-	},
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "campusflow-db",
-			"migrations_dir": "migrations",
-			"database_id": "884dd412-b80d-4a5f-bf31-22f3b2625900"
+			"database_id": "884dd412-b80d-4a5f-bf31-22f3b2625900",
+			"migrations_dir": "./migrations"
 		},
 		{
 			"binding": "DEMO_DB",
 			"database_name": "campusflow-demo-db",
 			"database_id": "9d07253e-586f-4dc0-9abc-b75df564fbab",
-			"migrations_dir": "migrations"
+			"migrations_dir": "./migrations"
 		}
 	],
 	"durable_objects": {
 		"bindings": [
 			{
 				"name": "QUEUE_HUB",
-				"class_name": "QueueHub"
+				"class_name": "QueueHub",
+				"script_name": "campusflow"
 			}
 		]
 	},
-	"migrations": [
-		{
-			"tag": "v1",
-			"new_sqlite_classes": [
-				"QueueHub"
-			]
-		}
-	],
 	"vars": {
 		"CAMPUS_TIMEZONE": "Asia/Kolkata",
-		"DEMO_SEED_ENABLED": "false"
+		"DEMO_SEED_ENABLED": "false",
+		"DEMO_ACCESS_ENABLED": "true"
 	}
 }

@@ -14,7 +14,7 @@
     "db:migrate:local": "wrangler d1 migrations apply campusflow-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply campusflow-db --remote",
     "deploy": "bun run deploy:pages",
-    "deploy:workers": "bun run build && wrangler deploy --secrets-file .dev.vars",
+    "deploy:workers": "bun run build && wrangler deploy --config wrangler.worker.jsonc --secrets-file .dev.vars",
     "deploy:pages": "bun run build && rm -rf pages/dist && mkdir -p pages/dist && cp -R dist/. pages/dist/ && esbuild pages/worker-entry.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=pages/dist/_worker.js && wrangler pages deploy dist --project-name getcampusflow --branch main --cwd pages"
   },
   "dependencies": {
