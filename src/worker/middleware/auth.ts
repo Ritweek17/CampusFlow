@@ -1,9 +1,15 @@
 import type { Context, Next } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { AppBindings, AuthUser, UserRole } from '../lib/types.ts';
-import { getJwtSecret, verifyJwt } from '../lib/crypto.ts';
+import {
+  getDocsSigningSecret,
+  getJwtSecret,
+  verifyJwt,
+  verifyTokenOwnershipSecret,
+} from '../lib/crypto.ts';
 
 export const AUTH_COOKIE_NAME = 'cf_session';
+export const TOKEN_SECRETS_COOKIE_NAME = 'cf_tkn_secrets';
 
 export interface AppVariables {
   user?: AuthUser;
@@ -19,35 +25,80 @@ function isHttpsRequest(c: AppContext): boolean {
 
 export function setAuthCookie(c: AppContext, jwt: string): void {
   const secure = isHttpsRequest(c);
-  // In HTTPS preview iframes, SameSite=None; Secure; Partitioned keeps HttpOnly cookies working reliably;
-  // on plain local http://localhost, use SameSite=Lax so browsers accept the cookie.
-  if (secure) {
-    c.header(
-      'Set-Cookie',
-      `${AUTH_COOKIE_NAME}=${jwt}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${60 * 60 * 12}`,
-      { append: true }
-    );
-  } else {
-    setCookie(c, AUTH_COOKIE_NAME, jwt, {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'Lax',
-      maxAge: 60 * 60 * 12,
-    });
-  }
+  setCookie(c, AUTH_COOKIE_NAME, jwt, {
+    path: '/',
+    httpOnly: true,
+    secure,
+    sameSite: 'Lax',
+    maxAge: 60 * 60 * 12,
+  });
 }
 
 export function clearAuthCookie(c: AppContext): void {
   const secure = isHttpsRequest(c);
-  if (secure) {
-    c.header(
-      'Set-Cookie',
-      `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`,
-      { append: true }
-    );
-  } else {
-    deleteCookie(c, AUTH_COOKIE_NAME, { path: '/' });
+  deleteCookie(c, AUTH_COOKIE_NAME, {
+    path: '/',
+    secure,
+    sameSite: 'Lax',
+  });
+}
+
+function parseTokenSecretsMap(raw: string | undefined): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const decoded = decodeURIComponent(raw);
+    const parsed = JSON.parse(decoded) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof k === 'string' && typeof v === 'string' && k.length <= 64 && v.length <= 128) {
+        out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
   }
+}
+
+export function setTokenSecretCookie(c: AppContext, tokenId: string, tokenSecret: string): void {
+  const secure = isHttpsRequest(c);
+  const existing = parseTokenSecretsMap(getCookie(c, TOKEN_SECRETS_COOKIE_NAME));
+  const entries = Object.entries({ ...existing, [tokenId]: tokenSecret }).slice(-12);
+  const nextMap = Object.fromEntries(entries);
+  setCookie(c, TOKEN_SECRETS_COOKIE_NAME, encodeURIComponent(JSON.stringify(nextMap)), {
+    path: '/',
+    httpOnly: true,
+    secure,
+    sameSite: 'Lax',
+    maxAge: 60 * 60 * 18,
+  });
+}
+
+export function getDocsSecret(c: AppContext): string {
+  return getDocsSigningSecret(c.env?.DOCS_SIGNING_SECRET, c.env?.JWT_SECRET);
+}
+
+export async function verifyTokenOwnership(
+  c: AppContext,
+  tokenId: string,
+  bodySecret?: string | null
+): Promise<boolean> {
+  const secret = getJwtSecret(c.env?.JWT_SECRET);
+  const headerSecret = c.req.header('x-token-secret')?.trim();
+  const cookieSecrets = parseTokenSecretsMap(getCookie(c, TOKEN_SECRETS_COOKIE_NAME));
+  const cookieSecret = cookieSecrets[tokenId];
+
+  const candidates = [headerSecret, bodySecret?.trim(), cookieSecret].filter(
+    (v): v is string => typeof v === 'string' && v.length > 0
+  );
+
+  for (const candidate of candidates) {
+    if (await verifyTokenOwnershipSecret(tokenId, candidate, secret)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function getAuthenticatedUser(c: AppContext): Promise<AuthUser | null> {

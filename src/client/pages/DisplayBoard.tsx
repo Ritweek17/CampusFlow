@@ -131,8 +131,8 @@ export function DisplayBoard() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [manageMode, setManageMode] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [loginEmail, setLoginEmail] = useState('admin@campus.edu');
-  const [loginPassword, setLoginPassword] = useState('Admin@123');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginDemoKey, setLoginDemoKey] = useState<string | null>(null);
@@ -178,8 +178,24 @@ export function DisplayBoard() {
     return () => window.clearInterval(timer);
   }, [fetchSnapshot]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (qrZoomOpen) {
+        setQrZoomOpen(false);
+      } else if (loginModalOpen && !loginLoading) {
+        setLoginModalOpen(false);
+      } else if (bookModalOpen && !bookSubmitting) {
+        setBookModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [qrZoomOpen, loginModalOpen, loginLoading, bookModalOpen, bookSubmitting]);
+
   const socketState = useQueueSocket({
     rooms: ['display:campus'],
+    pollOnly: Boolean(user?.demo),
     onMessage: (msg) => {
       if (msg.type === 'token:called') {
         setLastCallBanner({
@@ -269,15 +285,16 @@ export function DisplayBoard() {
     setManageMode(true);
   };
 
-  const signInOperator = async (email: string, password: string, demoKey?: string) => {
+  const signInOperator = async (email: string, password: string) => {
     setLoginError(null);
     setLoginLoading(true);
-    setLoginDemoKey(demoKey ?? null);
+    setLoginDemoKey(null);
     try {
       const { user: loggedIn } = await api.login(email.trim(), password);
       setUser(loggedIn);
       setLoginModalOpen(false);
       setManageMode(true);
+      await fetchSnapshot();
       pushToast(
         'Counter Controls Unlocked',
         `Signed in as ${loggedIn.name} (${loggedIn.role}).`,
@@ -285,6 +302,28 @@ export function DisplayBoard() {
       );
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Sign-in failed.');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const signInDemoOperator = async (demoKey: 'admin' | 'staff1' | 'staff2') => {
+    setLoginError(null);
+    setLoginLoading(true);
+    setLoginDemoKey(demoKey);
+    try {
+      const { user: loggedIn } = await api.loginDemo(demoKey);
+      setUser(loggedIn);
+      setLoginModalOpen(false);
+      setManageMode(true);
+      await fetchSnapshot();
+      pushToast(
+        'Demo Controls Unlocked',
+        `Signed in to demo sandbox as ${loggedIn.name} (${loggedIn.role}).`,
+        'success'
+      );
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Demo sign-in failed.');
     } finally {
       setLoginLoading(false);
       setLoginDemoKey(null);
@@ -470,22 +509,22 @@ export function DisplayBoard() {
   return (
     <div className="flex min-h-screen lg:h-screen flex-col lg:overflow-hidden bg-[#141413] text-white">
       {/* Quiet Architectural Charcoal Top Bar */}
-      <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-[#2C2C29] bg-[#141413] px-4 sm:px-6">
-        <div className="flex items-center gap-4">
+      <header className="flex min-h-16 flex-wrap shrink-0 items-center justify-between gap-2.5 sm:gap-4 border-b border-[#2C2C29] bg-[#141413] px-3 sm:px-6 py-2">
+        <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#2C2C29] bg-[#1C1C1A] px-3 py-1 text-xs font-medium text-[#9A9A92] hover:text-white transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#2C2C29] bg-[#1C1C1A] px-2.5 sm:px-3 py-1 text-xs font-medium text-[#9A9A92] hover:text-white transition-colors whitespace-nowrap"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Portal
           </Link>
-          <span className="font-display text-xl font-semibold tracking-tight text-white whitespace-nowrap">
+          <span className="font-display text-lg sm:text-xl font-semibold tracking-tight text-white whitespace-nowrap">
             campus<span className="font-normal text-[#9A9A92]">flow</span>
           </span>
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-4">
-          <div className="hidden md:flex items-center gap-2 text-xs text-[#9A9A92]">
+        <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
+          <div className="hidden lg:flex items-center gap-2 text-xs text-[#9A9A92]">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 socketState === 'connected' ? 'bg-[#5CC49A]' : 'bg-[#E8B04B]'
@@ -500,23 +539,23 @@ export function DisplayBoard() {
           <button
             type="button"
             onClick={handleToggleManageMode}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
               manageMode
                 ? 'border-white bg-white text-[#141413]'
                 : 'border-[#2C2C29] bg-[#1C1C1A] text-[#E8E8E3] hover:border-[#8EC5B1]'
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            {manageMode ? 'Done Managing' : 'Manage Counters'}
+            <span>{manageMode ? 'Done' : 'Manage Counters'}</span>
           </button>
 
           {soundOn ? (
-            <div className="inline-flex items-center gap-1 rounded-full border border-[#2C5F4F] bg-[#1B2E28] p-0.5 text-xs">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#2C5F4F] bg-[#1B2E28] p-0.5 text-xs max-w-full">
               <button
                 type="button"
                 onClick={handleToggleSound}
                 aria-label="Mute Lobby Display audio"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#2C5F4F] px-3 py-1 font-medium text-white hover:bg-[#224B3E] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#2C5F4F] px-2.5 sm:px-3 py-1 font-medium text-white hover:bg-[#224B3E] transition-colors whitespace-nowrap"
               >
                 <Volume2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Sound On</span>
@@ -531,7 +570,7 @@ export function DisplayBoard() {
                   <button
                     type="button"
                     onClick={() => handleSetAudioMode('voice')}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                    className={`rounded-full px-2 sm:px-2.5 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                       audioMode === 'voice'
                         ? 'bg-white text-[#141413]'
                         : 'text-[#A8C8BC] hover:text-white'
@@ -542,7 +581,7 @@ export function DisplayBoard() {
                   <button
                     type="button"
                     onClick={() => handleSetAudioMode('chime')}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                    className={`rounded-full px-2 sm:px-2.5 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                       audioMode === 'chime'
                         ? 'bg-white text-[#141413]'
                         : 'text-[#A8C8BC] hover:text-white'
@@ -557,7 +596,7 @@ export function DisplayBoard() {
                 type="button"
                 onClick={handleTestAnnouncement}
                 title="Play a sample lobby announcement"
-                className="rounded-full px-2.5 py-1 text-[11px] font-medium text-[#A8C8BC] hover:bg-white/10 hover:text-white transition-colors whitespace-nowrap"
+                className="rounded-full px-2 sm:px-2.5 py-1 text-[11px] font-medium text-[#A8C8BC] hover:bg-white/10 hover:text-white transition-colors whitespace-nowrap"
               >
                 Test
               </button>
@@ -566,7 +605,7 @@ export function DisplayBoard() {
             <button
               type="button"
               onClick={handleToggleSound}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#2C2C29] bg-[#1C1C1A] px-3.5 py-1.5 text-xs font-medium text-[#E8E8E3] hover:border-[#8EC5B1] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#2C2C29] bg-[#1C1C1A] px-3 sm:px-3.5 py-1.5 text-xs font-medium text-[#E8E8E3] hover:border-[#8EC5B1] transition-colors whitespace-nowrap"
             >
               <VolumeX className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Sound Off</span>
@@ -1355,6 +1394,8 @@ export function DisplayBoard() {
                 <input
                   type="email"
                   required
+                  autoComplete="username"
+                  placeholder="operator@campus.edu"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
                   className="mt-1 block h-10 w-full rounded-xl border border-[#2C2C29] bg-[#141413] px-3 text-sm text-white focus:border-[#2C5F4F] focus:outline-none"
@@ -1365,6 +1406,8 @@ export function DisplayBoard() {
                 <input
                   type="password"
                   required
+                  autoComplete="current-password"
+                  placeholder="••••••••"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   className="mt-1 block h-10 w-full rounded-xl border border-[#2C2C29] bg-[#141413] px-3 text-sm text-white focus:border-[#2C5F4F] focus:outline-none"
@@ -1375,23 +1418,21 @@ export function DisplayBoard() {
 
               <div className="space-y-1.5">
                 <p className="text-[10px] font-medium uppercase tracking-wider text-[#9A9A92]">
-                  One-Click Demo Sign-In
+                  One-Click Demo Sandbox
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  {[
-                    { key: 'admin', label: 'Admin', email: 'admin@campus.edu', pass: 'Admin@123' },
-                    { key: 'staff1', label: 'Staff 1', email: 'staff1@campus.edu', pass: 'Staff@123' },
-                    { key: 'staff2', label: 'Staff 2', email: 'staff2@campus.edu', pass: 'Staff@123' },
-                  ].map((acct) => (
+                  {(
+                    [
+                      { key: 'admin', label: 'Admin' },
+                      { key: 'staff1', label: 'Staff 1' },
+                      { key: 'staff2', label: 'Staff 2' },
+                    ] as const
+                  ).map((acct) => (
                     <button
                       key={acct.key}
                       type="button"
                       disabled={loginLoading}
-                      onClick={() => {
-                        setLoginEmail(acct.email);
-                        setLoginPassword(acct.pass);
-                        void signInOperator(acct.email, acct.pass, acct.key);
-                      }}
+                      onClick={() => void signInDemoOperator(acct.key)}
                       className="rounded-full border border-[#2C2C29] bg-[#141413] px-3 py-1 text-[#E8E8E3] hover:border-[#8EC5B1] disabled:opacity-50"
                     >
                       {loginDemoKey === acct.key ? 'Signing in...' : acct.label}

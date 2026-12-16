@@ -5,6 +5,10 @@ import type {
   D1LikeDatabase,
   DeskState,
   DisplaySnapshot,
+  DocumentRecord,
+  DocumentStatus,
+  DocumentTemplateType,
+  DocumentVerificationResult,
   ServiceRow,
   ServiceWithStats,
   TokenEventAction,
@@ -13,7 +17,14 @@ import type {
   TokenStatusDetail,
   UserRow,
 } from './types.ts';
-import { generateId, hashPassword } from './crypto.ts';
+import {
+  formatShortSignatureHash,
+  generateId,
+  getDocsSigningSecret,
+  hashPassword,
+  signDocumentPayload,
+  verifyDocumentPayload,
+} from './crypto.ts';
 import {
   computeEtaSec,
   computeRollingAvgSec,
@@ -22,6 +33,7 @@ import {
   isValidStatusTransition,
 } from './eta.ts';
 import { getIstHour, getIstQueueDate, istTimeToUtcIso, nowIso, parseTimestampMs } from './time.ts';
+import { maskStudentIdentifier, maskStudentName, sanitizeText } from './sanitize.ts';
 
 export async function logTokenEvent(
   db: D1LikeDatabase,
@@ -273,9 +285,14 @@ function deriveServiceDeskState(
   };
 }
 
-function mapServiceRowWithAgg(svc: ServiceRow, agg: AggregatedCounts): ServiceWithStats {
+function mapServiceRowWithAgg(
+  svc: ServiceRow,
+  agg: AggregatedCounts,
+  serviceLookup: Map<string, ServiceRow>
+): ServiceWithStats {
   const maxQueueCapacity = Math.max(1, Math.min(999, Number(svc.max_queue_capacity ?? 999)));
   const stats = deriveServiceDeskState(svc.id, maxQueueCapacity, agg);
+  const nextSvc = svc.next_service_id ? serviceLookup.get(svc.next_service_id) ?? null : null;
 
   return {
     id: svc.id,
@@ -289,6 +306,9 @@ function mapServiceRowWithAgg(svc: ServiceRow, agg: AggregatedCounts): ServiceWi
     maxQueueCapacity,
     availableSlots: Math.max(0, maxQueueCapacity - stats.activeCount),
     isQueueFull: stats.isQueueFull,
+    nextServiceId: nextSvc?.id ?? null,
+    nextServiceName: nextSvc?.name ?? null,
+    nextServiceCodePrefix: nextSvc?.code_prefix ?? null,
     isActive: Number(svc.is_active) === 1,
     waitingCount: stats.waitingCount,
     inServiceCount: stats.inServiceCount,
@@ -311,16 +331,17 @@ export async function listServicesWithStats(
   precomputedAgg?: AggregatedCounts
 ): Promise<ServiceWithStats[]> {
   const queueDate = getIstQueueDate();
-  const query = includeInactive
-    ? `SELECT * FROM services ORDER BY created_at ASC`
-    : `SELECT * FROM services WHERE is_active = 1 ORDER BY created_at ASC`;
-
-  const [{ results: services }, agg] = await Promise.all([
-    db.prepare(query).all<ServiceRow>(),
+  const [{ results: allServices }, agg] = await Promise.all([
+    db.prepare(`SELECT * FROM services ORDER BY created_at ASC`).all<ServiceRow>(),
     precomputedAgg ? Promise.resolve(precomputedAgg) : fetchAggregatedServiceStats(db, queueDate),
   ]);
 
-  return services.map((svc) => mapServiceRowWithAgg(svc, agg));
+  const serviceLookup = new Map(allServices.map((s) => [s.id, s]));
+  const visible = includeInactive
+    ? allServices
+    : allServices.filter((s) => Number(s.is_active) === 1);
+
+  return visible.map((svc) => mapServiceRowWithAgg(svc, agg, serviceLookup));
 }
 
 export async function getTokensAheadCount(
@@ -361,6 +382,9 @@ export async function buildTokenStatusDetail(
   token: TokenRow
 ): Promise<TokenStatusDetail> {
   const service = await getServiceById(db, token.service_id);
+  const nextService = service?.next_service_id
+    ? await getServiceById(db, service.next_service_id)
+    : null;
   const counter = token.counter_id
     ? await db
         .prepare(`SELECT id, name FROM counters WHERE id = ? LIMIT 1`)
@@ -396,6 +420,10 @@ export async function buildTokenStatusDetail(
     serviceId: token.service_id,
     serviceName: service?.name ?? 'Unknown Service',
     serviceCodePrefix: service?.code_prefix ?? 'TKN',
+    nextServiceId: nextService && Number(nextService.is_active) === 1 ? nextService.id : null,
+    nextServiceName: nextService && Number(nextService.is_active) === 1 ? nextService.name : null,
+    nextServiceCodePrefix:
+      nextService && Number(nextService.is_active) === 1 ? nextService.code_prefix : null,
     counterId: token.counter_id,
     counterName: counter?.name ?? null,
     status: token.status,
@@ -405,6 +433,8 @@ export async function buildTokenStatusDetail(
     deskOpeningHours: service?.opening_hours ?? '09:30 AM – 04:30 PM',
     deskNextOpenLabel: service?.next_open_label ?? 'Tomorrow 09:30 AM IST',
     requeueCount: Number(token.requeue_count),
+    delayCount: Number(token.delay_count ?? 0),
+    precheckReady: Number(token.precheck_ready ?? 0) === 1,
     positionAhead,
     etaSec,
     createdAt: token.created_at,
@@ -490,7 +520,12 @@ export async function lookupTokensByQuery(
 
   const out: TokenStatusDetail[] = [];
   for (const row of rows) {
-    out.push(await buildTokenStatusDetail(db, row));
+    const detail = await buildTokenStatusDetail(db, row);
+    out.push({
+      ...detail,
+      studentIdentifier: maskStudentIdentifier(detail.studentIdentifier),
+      studentName: maskStudentName(detail.studentName),
+    });
   }
   return out;
 }
@@ -722,6 +757,9 @@ function buildTokenDetailFromContext(
   service: {
     name: string;
     codePrefix: string;
+    nextServiceId?: string | null;
+    nextServiceName?: string | null;
+    nextServiceCodePrefix?: string | null;
     rollingAvgSec: number;
     openingHours: string;
     nextOpenLabel: string;
@@ -755,6 +793,9 @@ function buildTokenDetailFromContext(
     serviceId: token.service_id,
     serviceName: service.name,
     serviceCodePrefix: service.codePrefix,
+    nextServiceId: service.nextServiceId ?? null,
+    nextServiceName: service.nextServiceName ?? null,
+    nextServiceCodePrefix: service.nextServiceCodePrefix ?? null,
     counterId: token.counter_id,
     counterName,
     status: token.status,
@@ -764,6 +805,8 @@ function buildTokenDetailFromContext(
     deskOpeningHours: service.openingHours,
     deskNextOpenLabel: service.nextOpenLabel,
     requeueCount: Number(token.requeue_count),
+    delayCount: Number(token.delay_count ?? 0),
+    precheckReady: Number(token.precheck_ready ?? 0) === 1,
     positionAhead,
     etaSec,
     createdAt: token.created_at,
@@ -794,11 +837,18 @@ export async function getCounterQueueDetails(
     fetchAggregatedServiceStats(db, queueDate),
   ]);
 
+  const nextService = service?.next_service_id
+    ? await getServiceById(db, service.next_service_id)
+    : null;
   const maxQueueCapacity = Math.max(1, Math.min(999, Number(service?.max_queue_capacity ?? 999)));
   const deskStats = deriveServiceDeskState(counter.service_id, maxQueueCapacity, agg);
   const serviceCtx = {
     name: service?.name ?? 'Unknown Service',
     codePrefix: service?.code_prefix ?? 'TKN',
+    nextServiceId: nextService && Number(nextService.is_active) === 1 ? nextService.id : null,
+    nextServiceName: nextService && Number(nextService.is_active) === 1 ? nextService.name : null,
+    nextServiceCodePrefix:
+      nextService && Number(nextService.is_active) === 1 ? nextService.code_prefix : null,
     rollingAvgSec: Number(service?.rolling_avg_sec ?? 180),
     openingHours: service?.opening_hours ?? '09:30 AM – 04:30 PM',
     nextOpenLabel: service?.next_open_label ?? 'Tomorrow 09:30 AM IST',
@@ -822,46 +872,51 @@ export async function listCountersWithDetails(
   precomputedAgg?: AggregatedCounts
 ): Promise<CounterWithDetails[]> {
   const queueDate = getIstQueueDate();
-  const [{ results: rows }, { results: activeTokens }, agg] = await Promise.all([
-    db
-      .prepare(
-        `SELECT
-           c.id, c.name, c.service_id, c.current_staff_id, c.status,
-           s.name as service_name, s.code_prefix as service_code_prefix,
-           s.rolling_avg_sec as rolling_avg_sec,
-           s.opening_hours as opening_hours, s.next_open_label as next_open_label,
-           s.max_queue_capacity as max_queue_capacity,
-           u.name as staff_name
-         FROM counters c
-         JOIN services s ON s.id = c.service_id
-         LEFT JOIN users u ON u.id = c.current_staff_id
-         ORDER BY c.created_at ASC`
-      )
-      .all<{
-        id: string;
-        name: string;
-        service_id: string;
-        current_staff_id: string | null;
-        status: CounterStatus;
-        service_name: string;
-        service_code_prefix: string;
-        rolling_avg_sec: number;
-        opening_hours: string | null;
-        next_open_label: string | null;
-        max_queue_capacity: number | null;
-        staff_name: string | null;
-      }>(),
-    db
-      .prepare(
-        `SELECT * FROM tokens
-         WHERE queue_date = ? AND status IN ('CALLED', 'SERVING') AND counter_id IS NOT NULL
-         ORDER BY called_at DESC`
-      )
-      .bind(queueDate)
-      .all<TokenRow>(),
-    precomputedAgg ? Promise.resolve(precomputedAgg) : fetchAggregatedServiceStats(db, queueDate),
-  ]);
+  const [{ results: rows }, { results: activeTokens }, { results: allServices }, agg] =
+    await Promise.all([
+      db
+        .prepare(
+          `SELECT
+             c.id, c.name, c.service_id, c.current_staff_id, c.status,
+             s.name as service_name, s.code_prefix as service_code_prefix,
+             s.next_service_id as next_service_id,
+             s.rolling_avg_sec as rolling_avg_sec,
+             s.opening_hours as opening_hours, s.next_open_label as next_open_label,
+             s.max_queue_capacity as max_queue_capacity,
+             u.name as staff_name
+           FROM counters c
+           JOIN services s ON s.id = c.service_id
+           LEFT JOIN users u ON u.id = c.current_staff_id
+           ORDER BY c.created_at ASC`
+        )
+        .all<{
+          id: string;
+          name: string;
+          service_id: string;
+          current_staff_id: string | null;
+          status: CounterStatus;
+          service_name: string;
+          service_code_prefix: string;
+          next_service_id: string | null;
+          rolling_avg_sec: number;
+          opening_hours: string | null;
+          next_open_label: string | null;
+          max_queue_capacity: number | null;
+          staff_name: string | null;
+        }>(),
+      db
+        .prepare(
+          `SELECT * FROM tokens
+           WHERE queue_date = ? AND status IN ('CALLED', 'SERVING') AND counter_id IS NOT NULL
+           ORDER BY called_at DESC`
+        )
+        .bind(queueDate)
+        .all<TokenRow>(),
+      db.prepare(`SELECT * FROM services`).all<ServiceRow>(),
+      precomputedAgg ? Promise.resolve(precomputedAgg) : fetchAggregatedServiceStats(db, queueDate),
+    ]);
 
+  const serviceLookup = new Map(allServices.map((s) => [s.id, s]));
   const activeByCounter = new Map<string, TokenRow>();
   for (const tok of activeTokens) {
     if (tok.counter_id && !activeByCounter.has(tok.counter_id)) {
@@ -873,6 +928,8 @@ export async function listCountersWithDetails(
     const maxQueueCapacity = Math.max(1, Math.min(999, Number(row.max_queue_capacity ?? 999)));
     const deskStats = deriveServiceDeskState(row.service_id, maxQueueCapacity, agg);
     const activeToken = activeByCounter.get(row.id) ?? null;
+    const nextSvcRaw = row.next_service_id ? serviceLookup.get(row.next_service_id) ?? null : null;
+    const nextSvc = nextSvcRaw && Number(nextSvcRaw.is_active) === 1 ? nextSvcRaw : null;
 
     return {
       id: row.id,
@@ -880,6 +937,9 @@ export async function listCountersWithDetails(
       serviceId: row.service_id,
       serviceName: row.service_name,
       serviceCodePrefix: row.service_code_prefix,
+      nextServiceId: nextSvc?.id ?? null,
+      nextServiceName: nextSvc?.name ?? null,
+      nextServiceCodePrefix: nextSvc?.code_prefix ?? null,
       openingHours: row.opening_hours ?? '09:30 AM – 04:30 PM',
       nextOpenLabel: row.next_open_label ?? 'Tomorrow 09:30 AM IST',
       maxQueueCapacity,
@@ -893,6 +953,9 @@ export async function listCountersWithDetails(
             {
               name: row.service_name,
               codePrefix: row.service_code_prefix,
+              nextServiceId: nextSvc?.id ?? null,
+              nextServiceName: nextSvc?.name ?? null,
+              nextServiceCodePrefix: nextSvc?.code_prefix ?? null,
               rollingAvgSec: Number(row.rolling_avg_sec ?? 180),
               openingHours: row.opening_hours ?? '09:30 AM – 04:30 PM',
               nextOpenLabel: row.next_open_label ?? 'Tomorrow 09:30 AM IST',
@@ -1309,6 +1372,134 @@ export async function executeRequeueToken(
   return { ok: true, token: await buildTokenStatusDetail(db, refreshed) };
 }
 
+/**
+ * Atomic Proactive +3 Slot Delay for WAITING students (executed inside QueueHub serialized lock).
+ */
+export async function executeDelayToken(
+  db: D1LikeDatabase,
+  tokenId: string
+): Promise<
+  | { ok: true; token: TokenStatusDetail; shiftedSlots: number }
+  | { ok: false; status: number; error: string }
+> {
+  const token = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ? LIMIT 1`)
+    .bind(tokenId)
+    .first<TokenRow>();
+
+  if (!token) {
+    return { ok: false, status: 404, error: 'Token not found.' };
+  }
+  if (token.status !== 'WAITING') {
+    return {
+      ok: false,
+      status: 409,
+      error: `Only WAITING tokens can be delayed (current status: ${token.status}).`,
+    };
+  }
+  if (Number(token.delay_count ?? 0) >= 1) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'You have already used your one-time +3 slot class delay for this token.',
+    };
+  }
+
+  const waiting = await getWaitingTokensForService(db, token.service_id, token.queue_date);
+  const currentIdx = waiting.findIndex((w) => w.id === tokenId);
+  if (currentIdx === -1 || waiting.length <= 1 || currentIdx >= waiting.length - 1) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'You are already at the back of the waiting queue.',
+    };
+  }
+
+  const targetAfterIdx = Math.min(waiting.length - 1, currentIdx + 3);
+  const shiftedSlots = targetAfterIdx - currentIdx;
+  const afterToken = waiting[targetAfterIdx];
+  const nextToken = waiting[targetAfterIdx + 1];
+
+  // Ensure any items behind the insertion point have strictly higher sort_timestamp if needed
+  if (nextToken && Number(nextToken.sort_timestamp) <= Number(afterToken.sort_timestamp) + 1) {
+    await db
+      .prepare(
+        `UPDATE tokens
+         SET sort_timestamp = sort_timestamp + 2
+         WHERE service_id = ?
+           AND queue_date = ?
+           AND status = 'WAITING'
+           AND sort_timestamp >= ?
+           AND id != ?`
+      )
+      .bind(token.service_id, token.queue_date, nextToken.sort_timestamp, tokenId)
+      .run();
+  }
+
+  const newSortTs = nextToken
+    ? Number(afterToken.sort_timestamp) + 1
+    : Math.max(Date.now(), Number(afterToken.sort_timestamp) + 10);
+
+  await db
+    .prepare(
+      `UPDATE tokens
+       SET delay_count = delay_count + 1,
+           priority = 0,
+           sort_timestamp = ?
+       WHERE id = ? AND status = 'WAITING'`
+    )
+    .bind(newSortTs, tokenId)
+    .run();
+
+  await logTokenEvent(db, tokenId, 'REQUEUED', null, {
+    proactiveDelay: true,
+    shiftedSlots,
+    newSortTimestamp: newSortTs,
+  });
+
+  const refreshed = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ?`)
+    .bind(tokenId)
+    .first<TokenRow>();
+  if (!refreshed) {
+    return { ok: false, status: 500, error: 'Failed to reload delayed token.' };
+  }
+
+  return { ok: true, token: await buildTokenStatusDetail(db, refreshed), shiftedSlots };
+}
+
+export async function markTokenPrecheckReady(
+  db: D1LikeDatabase,
+  tokenId: string
+): Promise<{ ok: true; token: TokenStatusDetail } | { ok: false; status: number; error: string }> {
+  const token = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ? LIMIT 1`)
+    .bind(tokenId)
+    .first<TokenRow>();
+
+  if (!token) {
+    return { ok: false, status: 404, error: 'Token not found.' };
+  }
+  if (token.status !== 'WAITING' && token.status !== 'CALLED') {
+    return {
+      ok: false,
+      status: 409,
+      error: `Document pre-check can only be confirmed while waiting (status: ${token.status}).`,
+    };
+  }
+
+  await db.prepare(`UPDATE tokens SET precheck_ready = 1 WHERE id = ?`).bind(tokenId).run();
+
+  const refreshed = await db
+    .prepare(`SELECT * FROM tokens WHERE id = ?`)
+    .bind(tokenId)
+    .first<TokenRow>();
+  if (!refreshed) {
+    return { ok: false, status: 500, error: 'Failed to reload updated token.' };
+  }
+  return { ok: true, token: await buildTokenStatusDetail(db, refreshed) };
+}
+
 export async function getDisplaySnapshot(db: D1LikeDatabase): Promise<DisplaySnapshot> {
   const queueDate = getIstQueueDate();
   const agg = await fetchAggregatedServiceStats(db, queueDate);
@@ -1318,6 +1509,7 @@ export async function getDisplaySnapshot(db: D1LikeDatabase): Promise<DisplaySna
   ]);
   const serviceMap = new Map(services.map((s) => [s.id, s]));
 
+  // Zero PII: never expose student names or identifiers on public display boards
   const nowServing = counters
     .filter((c) => serviceMap.has(c.serviceId))
     .map((c) => ({
@@ -1339,7 +1531,7 @@ export async function getDisplaySnapshot(db: D1LikeDatabase): Promise<DisplaySna
             id: c.currentToken.id,
             tokenCode: c.currentToken.tokenCode,
             status: c.currentToken.status,
-            studentName: c.currentToken.studentName,
+            studentName: null,
             calledAt: c.currentToken.calledAt,
             servingStartedAt: c.currentToken.servingStartedAt,
           }
@@ -1518,6 +1710,14 @@ export async function getAdminAnalytics(db: D1LikeDatabase) {
       actor_name: string | null;
     }>();
 
+  const signedDocsRow = await db
+    .prepare(`SELECT COUNT(*) as cnt FROM documents WHERE status = 'SIGNED'`)
+    .first<{ cnt: number }>()
+    .catch(() => ({ cnt: 0 }));
+  const signedCertificates = Number(signedDocsRow?.cnt ?? 0);
+  const minutesSaved = signedCertificates * 15;
+  const hoursSaved = Math.round((minutesSaved / 60) * 10) / 10;
+
   return {
     queueDate,
     kpis: {
@@ -1527,6 +1727,11 @@ export async function getAdminAnalytics(db: D1LikeDatabase) {
       avgServiceSec,
       noShowRatePct,
       totalIssuedToday: todayTokens.length,
+    },
+    zeroQueueImpact: {
+      signedCertificates,
+      minutesSaved,
+      hoursSaved,
     },
     hourlyTraffic,
     serviceBreakdown,
@@ -1552,6 +1757,429 @@ function safeJsonParse(raw: string): Record<string, unknown> | null {
   }
 }
 
+interface DocumentRow {
+  id: string;
+  cert_id: string;
+  template_type: DocumentTemplateType;
+  student_name: string;
+  guardian_name: string;
+  roll_number: string;
+  course: string;
+  semester: string;
+  session: string;
+  purpose: string;
+  status: DocumentStatus;
+  signer_name: string | null;
+  signer_designation: string | null;
+  signature_hash: string | null;
+  issued_at: string | null;
+  revoked_at: string | null;
+  revoke_reason: string | null;
+  created_at: string;
+}
+
+function mapDocumentRow(row: DocumentRow): DocumentRecord {
+  return {
+    id: row.id,
+    certId: row.cert_id,
+    templateType: row.template_type,
+    studentName: row.student_name,
+    guardianName: row.guardian_name,
+    rollNumber: row.roll_number,
+    course: row.course,
+    semester: row.semester,
+    session: row.session,
+    purpose: row.purpose,
+    status: row.status,
+    signerName: row.signer_name,
+    signerDesignation: row.signer_designation,
+    signatureHash: row.signature_hash,
+    signatureShortHash: formatShortSignatureHash(row.signature_hash),
+    issuedAt: row.issued_at,
+    revokedAt: row.revoked_at,
+    revokeReason: row.revoke_reason,
+    createdAt: row.created_at,
+  };
+}
+
+function templateCodePrefix(templateType: DocumentTemplateType): string {
+  switch (templateType) {
+    case 'BONAFIDE':
+      return 'BON';
+    case 'NOC':
+      return 'NOC';
+    case 'CHARACTER':
+      return 'CHR';
+  }
+}
+
+async function generateNextCertId(
+  db: D1LikeDatabase,
+  templateType: DocumentTemplateType
+): Promise<string> {
+  const prefix = templateCodePrefix(templateType);
+  const year = new Date().getUTCFullYear();
+  const basePattern = `CF-${prefix}-${year}-%`;
+  const { results } = await db
+    .prepare(`SELECT cert_id FROM documents WHERE cert_id LIKE ?`)
+    .bind(basePattern)
+    .all<{ cert_id: string }>();
+
+  let maxNum = 0;
+  for (const r of results) {
+    const parts = r.cert_id.split('-');
+    const tail = Number.parseInt(parts[parts.length - 1] ?? '0', 10);
+    if (Number.isFinite(tail) && tail > maxNum) {
+      maxNum = tail;
+    }
+  }
+  return `CF-${prefix}-${year}-${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export async function createDocumentRecord(
+  db: D1LikeDatabase,
+  input: {
+    templateType: DocumentTemplateType;
+    studentName: string;
+    guardianName: string;
+    rollNumber: string;
+    course: string;
+    semester: string;
+    session: string;
+    purpose: string;
+    instantDemoSign?: boolean;
+  },
+  signingSecret: string
+): Promise<DocumentRecord> {
+  const id = generateId('doc');
+  const certId = await generateNextCertId(db, input.templateType);
+  const studentName = sanitizeText(input.studentName, 80);
+  const guardianName = sanitizeText(input.guardianName, 80);
+  const rollNumber = sanitizeText(input.rollNumber, 32).toUpperCase();
+  const course = sanitizeText(input.course, 80);
+  const semester = sanitizeText(input.semester, 32);
+  const session = sanitizeText(input.session, 32);
+  const purpose = sanitizeText(input.purpose, 200);
+  const now = nowIso();
+
+  const shouldSign = Boolean(input.instantDemoSign);
+  const status: DocumentStatus = shouldSign ? 'SIGNED' : 'PENDING';
+  const signerName = shouldSign ? 'Dr. Meera Deshmukh' : null;
+  const signerDesignation = shouldSign ? 'Registrar' : null;
+  const issuedAt = shouldSign ? now : null;
+  const signatureHash = shouldSign
+    ? await signDocumentPayload(
+        {
+          certId,
+          rollNumber,
+          studentName,
+          templateType: input.templateType,
+          issuedAt: now,
+        },
+        signingSecret
+      )
+    : null;
+
+  await db
+    .prepare(
+      `INSERT INTO documents (
+         id, cert_id, template_type, student_name, guardian_name, roll_number,
+         course, semester, session, purpose, status,
+         signer_name, signer_designation, signature_hash, issued_at, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      id,
+      certId,
+      input.templateType,
+      studentName,
+      guardianName,
+      rollNumber,
+      course,
+      semester,
+      session,
+      purpose,
+      status,
+      signerName,
+      signerDesignation,
+      signatureHash,
+      issuedAt,
+      now
+    )
+    .run();
+
+  const created = await db
+    .prepare(`SELECT * FROM documents WHERE id = ? LIMIT 1`)
+    .bind(id)
+    .first<DocumentRow>();
+  return mapDocumentRow(created!);
+}
+
+export async function getDocumentByCertId(
+  db: D1LikeDatabase,
+  certId: string
+): Promise<DocumentRecord | null> {
+  const normalized = certId.trim().toUpperCase();
+  if (!normalized) return null;
+  const row = await db
+    .prepare(`SELECT * FROM documents WHERE UPPER(cert_id) = ? LIMIT 1`)
+    .bind(normalized)
+    .first<DocumentRow>();
+  return row ? mapDocumentRow(row) : null;
+}
+
+export async function verifyDocumentByCertId(
+  db: D1LikeDatabase,
+  certId: string,
+  signingSecret: string
+): Promise<DocumentVerificationResult> {
+  const verifiedAt = nowIso();
+  const doc = await getDocumentByCertId(db, certId);
+  if (!doc) {
+    return {
+      status: 'INVALID',
+      certificate: null,
+      signatureShortHash: null,
+      verifiedAt,
+      reason: 'No digital certificate matches this reference ID.',
+    };
+  }
+
+  if (doc.status === 'REVOKED') {
+    return {
+      status: 'REVOKED',
+      certificate: doc,
+      signatureShortHash: doc.signatureShortHash,
+      verifiedAt,
+      reason: doc.revokeReason || 'This certificate was revoked by campus administration.',
+    };
+  }
+
+  if (doc.status !== 'SIGNED' || !doc.signatureHash || !doc.issuedAt) {
+    return {
+      status: 'INVALID',
+      certificate: doc,
+      signatureShortHash: null,
+      verifiedAt,
+      reason: 'Certificate is awaiting official registrar signature.',
+    };
+  }
+
+  const validSig = await verifyDocumentPayload(
+    {
+      certId: doc.certId,
+      rollNumber: doc.rollNumber,
+      studentName: doc.studentName,
+      templateType: doc.templateType,
+      issuedAt: doc.issuedAt,
+    },
+    doc.signatureHash,
+    signingSecret
+  );
+
+  if (!validSig) {
+    return {
+      status: 'INVALID',
+      certificate: null,
+      signatureShortHash: null,
+      verifiedAt,
+      reason: 'Cryptographic HMAC-SHA256 signature verification failed (tampered record).',
+    };
+  }
+
+  return {
+    status: 'VALID',
+    certificate: doc,
+    signatureShortHash: doc.signatureShortHash,
+    verifiedAt,
+  };
+}
+
+export async function listPendingDocuments(db: D1LikeDatabase): Promise<DocumentRecord[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM documents
+       WHERE status = 'PENDING'
+       ORDER BY created_at DESC`
+    )
+    .all<DocumentRow>();
+  return results.map(mapDocumentRow);
+}
+
+export async function signDocumentByCertId(
+  db: D1LikeDatabase,
+  certId: string,
+  signerName: string,
+  signerDesignation: string,
+  signingSecret: string
+): Promise<
+  | { ok: true; certificate: DocumentRecord }
+  | { ok: false; status: number; error: string }
+> {
+  const doc = await getDocumentByCertId(db, certId);
+  if (!doc) {
+    return { ok: false, status: 404, error: 'Certificate not found.' };
+  }
+  if (doc.status === 'REVOKED') {
+    return { ok: false, status: 409, error: 'Cannot sign a revoked certificate.' };
+  }
+  if (doc.status === 'SIGNED') {
+    return { ok: true, certificate: doc };
+  }
+
+  const issuedAt = nowIso();
+  const cleanSigner = sanitizeText(signerName, 80) || 'Dr. Meera Deshmukh';
+  const cleanDesignation = sanitizeText(signerDesignation, 60) || 'Authorized Signatory';
+  const signatureHash = await signDocumentPayload(
+    {
+      certId: doc.certId,
+      rollNumber: doc.rollNumber,
+      studentName: doc.studentName,
+      templateType: doc.templateType,
+      issuedAt,
+    },
+    signingSecret
+  );
+
+  await db
+    .prepare(
+      `UPDATE documents
+       SET status = 'SIGNED',
+           signer_name = ?,
+           signer_designation = ?,
+           signature_hash = ?,
+           issued_at = ?
+       WHERE id = ?`
+    )
+    .bind(cleanSigner, cleanDesignation, signatureHash, issuedAt, doc.id)
+    .run();
+
+  const updated = await getDocumentByCertId(db, doc.certId);
+  return { ok: true, certificate: updated! };
+}
+
+export async function revokeDocumentByCertId(
+  db: D1LikeDatabase,
+  certId: string,
+  reason: string
+): Promise<
+  | { ok: true; certificate: DocumentRecord }
+  | { ok: false; status: number; error: string }
+> {
+  const doc = await getDocumentByCertId(db, certId);
+  if (!doc) {
+    return { ok: false, status: 404, error: 'Certificate not found.' };
+  }
+
+  const cleanReason =
+    sanitizeText(reason, 200) || 'Revoked by campus administration.';
+  const revokedAt = nowIso();
+
+  await db
+    .prepare(
+      `UPDATE documents
+       SET status = 'REVOKED',
+           revoked_at = ?,
+           revoke_reason = ?
+       WHERE id = ?`
+    )
+    .bind(revokedAt, cleanReason, doc.id)
+    .run();
+
+  const updated = await getDocumentByCertId(db, doc.certId);
+  return { ok: true, certificate: updated! };
+}
+
+async function ensureDemoDocumentsAndChains(
+  db: D1LikeDatabase,
+  signingSecret: string
+): Promise<void> {
+  try {
+    // Configure chained multi-counter stages: Document Verification -> Fee Payment -> Bonafide Certificate
+    await db
+      .prepare(
+        `UPDATE services SET next_service_id = 'svc_fee' WHERE id = 'svc_doc' AND next_service_id IS NULL`
+      )
+      .run();
+    await db
+      .prepare(
+        `UPDATE services SET next_service_id = 'svc_bon' WHERE id = 'svc_fee' AND next_service_id IS NULL`
+      )
+      .run();
+
+    const docCount = await db
+      .prepare(`SELECT COUNT(*) as cnt FROM documents`)
+      .first<{ cnt: number }>();
+    if (Number(docCount?.cnt ?? 0) > 0) {
+      return;
+    }
+
+    const signedIssuedAt = nowIso();
+    const bonSig = await signDocumentPayload(
+      {
+        certId: 'CF-BON-2026-0001',
+        rollNumber: 'CS23B014',
+        studentName: 'Aarav Sharma',
+        templateType: 'BONAFIDE',
+        issuedAt: signedIssuedAt,
+      },
+      signingSecret
+    );
+
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO documents (
+           id, cert_id, template_type, student_name, guardian_name, roll_number,
+           course, semester, session, purpose, status,
+           signer_name, signer_designation, signature_hash, issued_at, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        'doc_seed_bon_1',
+        'CF-BON-2026-0001',
+        'BONAFIDE',
+        'Aarav Sharma',
+        'Rajesh Sharma',
+        'CS23B014',
+        'B.Tech Computer Science & Engineering',
+        '6th Semester',
+        '2025–2026',
+        'Education Loan Renewal & Passport Verification',
+        'SIGNED',
+        'Dr. Meera Deshmukh',
+        'Registrar',
+        bonSig,
+        signedIssuedAt,
+        signedIssuedAt
+      )
+      .run();
+
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO documents (
+           id, cert_id, template_type, student_name, guardian_name, roll_number,
+           course, semester, session, purpose, status, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`
+      )
+      .bind(
+        'doc_seed_noc_2',
+        'CF-NOC-2026-0002',
+        'NOC',
+        'Priya Menon',
+        'Suresh Menon',
+        'EC23B042',
+        'B.Tech Electronics & Communication',
+        '6th Semester',
+        '2025–2026',
+        'Summer Industrial Internship at Bengaluru Research Lab',
+        signedIssuedAt
+      )
+      .run();
+  } catch {
+    // ignore if documents table is not yet migrated during partial bootstrap
+  }
+}
+
 /**
  * Seeds demo accounts and synthetic IST queue activity locally, or creates
  * production accounts from private bootstrap credentials without fake queue data.
@@ -1565,10 +2193,12 @@ export async function seedCampusDatabase(
     adminPassword?: string;
     staff1Password?: string;
     staff2Password?: string;
+    docsSigningSecret?: string;
   } = {}
 ): Promise<{ seeded: boolean; queueDate: string }> {
   const queueDate = getIstQueueDate();
   const demoData = options.demoData ?? true;
+  const signingSecret = getDocsSigningSecret(options.docsSigningSecret);
 
   if (!demoData && (!options.adminEmail || !options.adminPassword || !options.staff1Password || !options.staff2Password)) {
     return { seeded: false, queueDate };
@@ -1577,9 +2207,17 @@ export async function seedCampusDatabase(
   if (!force) {
     const existing = await db.prepare(`SELECT COUNT(*) as cnt FROM users`).first<{ cnt: number }>();
     if (Number(existing?.cnt ?? 0) > 0) {
+      if (demoData) {
+        await ensureDemoDocumentsAndChains(db, signingSecret);
+      }
       return { seeded: false, queueDate };
     }
   } else {
+    try {
+      await db.prepare(`DELETE FROM documents`).run();
+    } catch {
+      // ignore if table missing
+    }
     await db.prepare(`DELETE FROM token_events`).run();
     await db.prepare(`DELETE FROM tokens`).run();
     await db.prepare(`DELETE FROM counters`).run();
@@ -1867,6 +2505,8 @@ export async function seedCampusDatabase(
       )
       .run();
   }
+
+  await ensureDemoDocumentsAndChains(db, signingSecret);
 
   return { seeded: true, queueDate };
 }

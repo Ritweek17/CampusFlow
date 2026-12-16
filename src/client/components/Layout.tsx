@@ -17,6 +17,7 @@ export function Layout({ children, maxWidthClass = 'max-w-5xl' }: LayoutProps) {
 
   const navItems = [
     { to: '/', label: 'Portal', shortLabel: 'Portal' },
+    { to: '/docs', label: 'Quick Docs', shortLabel: 'Docs' },
     { to: '/display', label: 'Display', shortLabel: 'Display' },
     { to: '/staff', label: 'Staff', shortLabel: 'Staff' },
     { to: '/admin', label: 'Admin', shortLabel: 'Admin' },

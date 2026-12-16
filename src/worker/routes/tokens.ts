@@ -5,10 +5,18 @@ import type { AppVariables } from '../middleware/auth.ts';
 import {
   getTokenStatusById,
   lookupTokensByQuery,
+  markTokenPrecheckReady,
   transitionTokenState,
 } from '../lib/db.ts';
+import { createTokenOwnershipSecret, getJwtSecret } from '../lib/crypto.ts';
+import { sanitizeText } from '../lib/sanitize.ts';
 import { broadcastServiceQueueChange } from '../lib/broadcast.ts';
-import { requireAuth } from '../middleware/auth.ts';
+import {
+  requireAuth,
+  setTokenSecretCookie,
+  verifyTokenOwnership,
+} from '../middleware/auth.ts';
+import { rateLimit } from '../middleware/rateLimit.ts';
 
 const joinSchema = z.object({
   serviceId: z.string().min(1, 'Service is required.'),
@@ -32,50 +40,81 @@ const transferSchema = z.object({
 export const tokenRoutes = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
 
 // Public: Student joins queue (or reserves token for a closed desk)
-tokenRoutes.post('/join', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = joinSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input.' }, 400);
+tokenRoutes.post(
+  '/join',
+  rateLimit({
+    bucketName: 'tokens-join',
+    limit: 30,
+    windowMs: 60_000,
+    message: 'Too many queue join attempts. Please wait a minute before trying again.',
+  }),
+  async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const parsed = joinSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input.' }, 400);
+    }
+
+    const cleanIdentifier = sanitizeText(parsed.data.studentIdentifier, 40);
+    const cleanName = parsed.data.studentName
+      ? sanitizeText(parsed.data.studentName, 80)
+      : undefined;
+
+    if (cleanIdentifier.length < 3) {
+      return c.json({ error: 'Enter a valid Roll Number or Phone Number.' }, 400);
+    }
+
+    const result = await c.env.QUEUE_HUB_CLIENT.joinQueueToken(
+      parsed.data.serviceId,
+      cleanIdentifier,
+      cleanName,
+      parsed.data.reserveForClosed
+    );
+
+    if (!result.ok) {
+      return c.json({ error: result.error }, result.status as 400 | 404 | 409 | 500);
+    }
+
+    let tokenSecret: string | undefined;
+    if (!result.alreadyActive) {
+      tokenSecret = await createTokenOwnershipSecret(
+        result.token.id,
+        getJwtSecret(c.env.JWT_SECRET)
+      );
+      setTokenSecretCookie(c, result.token.id, tokenSecret);
+      await broadcastServiceQueueChange(c.env.DB, c.env.QUEUE_HUB_CLIENT, result.token.serviceId);
+    }
+
+    return c.json(
+      {
+        token: result.token,
+        alreadyActive: result.alreadyActive,
+        ...(tokenSecret ? { tokenSecret } : {}),
+      },
+      result.alreadyActive ? 200 : 201
+    );
   }
+);
 
-  const result = await c.env.QUEUE_HUB_CLIENT.joinQueueToken(
-    parsed.data.serviceId,
-    parsed.data.studentIdentifier,
-    parsed.data.studentName,
-    parsed.data.reserveForClosed
-  );
+// Public: Look up today's tokens by Roll Number, Phone, or Token Code (rate-limited + PII masked)
+tokenRoutes.get(
+  '/lookup',
+  rateLimit({
+    bucketName: 'tokens-lookup',
+    limit: 30,
+    windowMs: 60_000,
+    message: 'Too many pass lookup queries. Please wait a moment.',
+  }),
+  async (c) => {
+    const rawQuery = sanitizeText(c.req.query('q') ?? '', 40);
+    if (rawQuery.length < 2) {
+      return c.json({ error: 'Enter at least 2 characters to search.' }, 400);
+    }
 
-  if (!result.ok) {
-    return c.json({ error: result.error }, result.status as 400 | 404 | 409 | 500);
+    const tokens = await lookupTokensByQuery(c.env.DB, rawQuery);
+    return c.json({ tokens });
   }
-
-  if (!result.alreadyActive) {
-    await broadcastServiceQueueChange(c.env.DB, c.env.QUEUE_HUB_CLIENT, result.token.serviceId);
-  }
-
-  return c.json(
-    {
-      token: result.token,
-      alreadyActive: result.alreadyActive,
-    },
-    result.alreadyActive ? 200 : 201
-  );
-});
-
-// Public: Look up today's tokens by Roll Number, Phone, or Token Code
-tokenRoutes.get('/lookup', async (c) => {
-  const rawQuery = (c.req.query('q') ?? '').trim();
-  if (rawQuery.length < 2) {
-    return c.json({ error: 'Enter at least 2 characters to search.' }, 400);
-  }
-  if (rawQuery.length > 40) {
-    return c.json({ error: 'Search query is too long.' }, 400);
-  }
-
-  const tokens = await lookupTokensByQuery(c.env.DB, rawQuery);
-  return c.json({ tokens });
-});
+);
 
 // Public: Live token status (polling fallback + initial hydrate)
 tokenRoutes.get('/:id/status', async (c) => {
@@ -87,9 +126,25 @@ tokenRoutes.get('/:id/status', async (c) => {
   return c.json({ token });
 });
 
-// Public: Student voluntary cancel
+async function extractOptionalBodySecret(c: Parameters<typeof verifyTokenOwnership>[0]): Promise<string | null> {
+  const body = await c.req.json().catch(() => null);
+  if (body && typeof body === 'object' && typeof (body as { tokenSecret?: unknown }).tokenSecret === 'string') {
+    return (body as { tokenSecret: string }).tokenSecret;
+  }
+  return null;
+}
+
+// Public (Ownership Verified): Student voluntary cancel
 tokenRoutes.post('/:id/cancel', async (c) => {
   const tokenId = c.req.param('id');
+  const bodySecret = await extractOptionalBodySecret(c);
+  if (!(await verifyTokenOwnership(c, tokenId, bodySecret))) {
+    return c.json(
+      { error: 'Token ownership could not be verified. Open this pass on the device used to book it.' },
+      403
+    );
+  }
+
   const result = await transitionTokenState(c.env.DB, tokenId, 'CANCELLED', null);
   if (!result.ok) {
     return c.json({ error: result.error }, result.status as 404 | 409 | 500);
@@ -122,9 +177,17 @@ tokenRoutes.post('/:id/cancel', async (c) => {
   return c.json({ token: result.token, slotFreed: result.slotFreed });
 });
 
-// Public: Student grace-period +3 re-queue (serialized via QueueHub)
+// Public (Ownership Verified): Student grace-period +3 re-queue (serialized via QueueHub)
 tokenRoutes.post('/:id/requeue', async (c) => {
   const tokenId = c.req.param('id');
+  const bodySecret = await extractOptionalBodySecret(c);
+  if (!(await verifyTokenOwnership(c, tokenId, bodySecret))) {
+    return c.json(
+      { error: 'Token ownership could not be verified. Open this pass on the device used to book it.' },
+      403
+    );
+  }
+
   const result = await c.env.QUEUE_HUB_CLIENT.requeueToken(tokenId);
   if (!result.ok) {
     return c.json({ error: result.error }, result.status as 404 | 409 | 500);
@@ -138,6 +201,66 @@ tokenRoutes.post('/:id/requeue', async (c) => {
     etaSec: result.token.etaSec,
     counterName: null,
     message: 'You have been re-queued with +3 grace placement.',
+  });
+  await broadcastServiceQueueChange(c.env.DB, c.env.QUEUE_HUB_CLIENT, result.token.serviceId);
+
+  return c.json({ token: result.token });
+});
+
+// Public (Ownership Verified): Proactive student +3 slot delay while WAITING
+tokenRoutes.post('/:id/delay', async (c) => {
+  const tokenId = c.req.param('id');
+  const bodySecret = await extractOptionalBodySecret(c);
+  if (!(await verifyTokenOwnership(c, tokenId, bodySecret))) {
+    return c.json(
+      { error: 'Token ownership could not be verified. Open this pass on the device used to book it.' },
+      403
+    );
+  }
+
+  const result = await c.env.QUEUE_HUB_CLIENT.delayToken(tokenId);
+  if (!result.ok) {
+    return c.json({ error: result.error }, result.status as 404 | 409 | 500);
+  }
+
+  await c.env.QUEUE_HUB_CLIENT.broadcast([`token:${tokenId}`], {
+    type: 'token:updated',
+    tokenId,
+    status: 'WAITING',
+    position: result.token.positionAhead,
+    etaSec: result.token.etaSec,
+    counterName: null,
+    message: `Moved +${result.shiftedSlots} slot${result.shiftedSlots === 1 ? '' : 's'} back while you finish class.`,
+  });
+  await broadcastServiceQueueChange(c.env.DB, c.env.QUEUE_HUB_CLIENT, result.token.serviceId);
+
+  return c.json({ token: result.token, shiftedSlots: result.shiftedSlots });
+});
+
+// Public (Ownership Verified): Student confirms Wait-Time Document Pre-Check Checklist
+tokenRoutes.post('/:id/ready', async (c) => {
+  const tokenId = c.req.param('id');
+  const bodySecret = await extractOptionalBodySecret(c);
+  if (!(await verifyTokenOwnership(c, tokenId, bodySecret))) {
+    return c.json(
+      { error: 'Token ownership could not be verified. Open this pass on the device used to book it.' },
+      403
+    );
+  }
+
+  const result = await markTokenPrecheckReady(c.env.DB, tokenId);
+  if (!result.ok) {
+    return c.json({ error: result.error }, result.status as 404 | 409 | 500);
+  }
+
+  await c.env.QUEUE_HUB_CLIENT.broadcast([`token:${tokenId}`], {
+    type: 'token:updated',
+    tokenId,
+    status: result.token.status,
+    position: result.token.positionAhead,
+    etaSec: result.token.etaSec,
+    counterName: result.token.counterName,
+    message: 'Documents marked Counter Ready for staff verification.',
   });
   await broadcastServiceQueueChange(c.env.DB, c.env.QUEUE_HUB_CLIENT, result.token.serviceId);
 

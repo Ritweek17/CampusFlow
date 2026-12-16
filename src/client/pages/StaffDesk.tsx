@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   ArrowRightLeft,
   Check,
+  CheckCircle2,
   Clock,
+  FileCheck2,
   LogOut,
   Megaphone,
   Play,
@@ -14,6 +17,7 @@ import type {
   AuthUser,
   CounterStatus,
   CounterWithDetails,
+  DocumentRecord,
   ServiceWithStats,
   TokenStatusDetail,
 } from '../../worker/lib/types';
@@ -41,7 +45,10 @@ export function StaffDesk() {
   const [selectedCounterId, setSelectedCounterId] = useState<string>('');
   const [waitingQueue, setWaitingQueue] = useState<TokenStatusDetail[]>([]);
   const [skippedQueue, setSkippedQueue] = useState<TokenStatusDetail[]>([]);
-  const [sidebarTab, setSidebarTab] = useState<'waiting' | 'skipped'>('waiting');
+  const [pendingDocs, setPendingDocs] = useState<DocumentRecord[]>([]);
+  const [revokingCertId, setRevokingCertId] = useState<string | null>(null);
+  const [revokeReasonInput, setRevokeReasonInput] = useState('');
+  const [sidebarTab, setSidebarTab] = useState<'waiting' | 'skipped' | 'docs'>('waiting');
 
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
@@ -64,7 +71,11 @@ export function StaffDesk() {
   const fetchCountersAndServices = useCallback(async () => {
     if (!user) return;
     try {
-      const [cRes, sRes] = await Promise.all([api.getCounters(), api.getServices()]);
+      const [cRes, sRes, dRes] = await Promise.all([
+        api.getCounters(),
+        api.getServices(),
+        api.getPendingDocs().catch(() => ({ documents: [] as DocumentRecord[] })),
+      ]);
       const cList = Array.isArray(cRes?.counters) ? cRes.counters : null;
       const sList = Array.isArray(sRes?.services) ? sRes.services : null;
       if (cList) {
@@ -77,6 +88,9 @@ export function StaffDesk() {
       }
       if (sList) {
         setServices(sList);
+      }
+      if (Array.isArray(dRes?.documents)) {
+        setPendingDocs(dRes.documents);
       }
     } catch {
       // ignore transient error
@@ -290,6 +304,69 @@ export function StaffDesk() {
       pushToast(
         'Transfer Failed',
         err instanceof Error ? err.message : 'Unable to transfer token.',
+        'error'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRouteNextStage = async () => {
+    if (!activeToken?.nextServiceId || busyAction) return;
+    setBusyAction('route-next');
+    try {
+      const { toServiceName } = await api.transferToken(activeToken.id, activeToken.nextServiceId);
+      pushToast(
+        `Routed ${activeToken.tokenCode} to Next Stage`,
+        `Moved to ${toServiceName} with PRIORITY placement.`,
+        'success'
+      );
+      await refreshAll();
+    } catch (err) {
+      pushToast(
+        'Routing Failed',
+        err instanceof Error ? err.message : 'Unable to route token to next workflow stage.',
+        'error'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleApproveDocument = async (certId: string) => {
+    setBusyAction(`sign:${certId}`);
+    try {
+      const { certificate } = await api.signDoc(certId);
+      pushToast(
+        `Signed ${certificate.certId}`,
+        `Digitally signed for ${certificate.studentName} (${certificate.rollNumber}).`,
+        'success'
+      );
+      await refreshAll();
+    } catch (err) {
+      pushToast(
+        'Signing Failed',
+        err instanceof Error ? err.message : 'Unable to sign certificate.',
+        'error'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRevokeDocument = async (certId: string) => {
+    const reason = revokeReasonInput.trim() || 'Rejected by Registrar Desk during verification.';
+    setBusyAction(`revoke:${certId}`);
+    try {
+      await api.revokeDoc(certId, reason);
+      pushToast(`Revoked ${certId}`, 'Certificate request rejected and marked revoked.', 'warning');
+      setRevokingCertId(null);
+      setRevokeReasonInput('');
+      await refreshAll();
+    } catch (err) {
+      pushToast(
+        'Revocation Failed',
+        err instanceof Error ? err.message : 'Unable to revoke certificate.',
         'error'
       );
     } finally {
@@ -515,8 +592,11 @@ export function StaffDesk() {
                     {selectedCounter.currentStaffName
                       ? `Assigned to ${selectedCounter.currentStaffName}`
                       : 'Unassigned counter'}{' '}
-                    · {selectedCounter.activeCount}/{selectedCounter.maxQueueCapacity} active (
-                    {selectedCounter.waitingCount} wait · {selectedCounter.inServiceCount} at
+                    ·{' '}
+                    {selectedCounter.maxQueueCapacity >= 999
+                      ? `${selectedCounter.activeCount} active`
+                      : `${selectedCounter.activeCount}/${selectedCounter.maxQueueCapacity} active`}{' '}
+                    ({selectedCounter.waitingCount} wait · {selectedCounter.inServiceCount} at
                     counter)
                   </p>
                 </div>
@@ -530,10 +610,21 @@ export function StaffDesk() {
                 <div className="py-6">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                      <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
                         <StatusPill status={activeToken.status} />
                         {activeToken.priority === 1 && <StatusPill status="PRIORITY" />}
                         {activeToken.isReserved && <StatusPill status="RESERVED" />}
+                        {activeToken.precheckReady && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF3F0] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#2C5F4F]">
+                            <CheckCircle2 className="h-3 w-3" />
+                            READY
+                          </span>
+                        )}
+                        {activeToken.delayCount > 0 && (
+                          <span className="inline-flex items-center rounded-full bg-[#FAF4E8] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#A66E1B]">
+                            DELAYED
+                          </span>
+                        )}
                       </div>
                       <p className="mt-3 font-mono text-6xl font-semibold tracking-tight tabular-nums text-[#29251F] sm:text-7xl">
                         {activeToken.tokenCode}
@@ -654,6 +745,25 @@ export function StaffDesk() {
                       </span>
                       <kbd className="rounded-lg bg-white px-2 py-0.5 font-mono text-[11px]">T</kbd>
                     </button>
+
+                    {activeToken.nextServiceId && activeToken.nextServiceName && (
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={handleRouteNextStage}
+                        className="sm:col-span-2 flex min-h-[50px] items-center justify-between rounded-2xl border border-[#2C5F4F]/30 bg-[#EDF3F0] px-4 py-3 text-sm font-medium text-[#2C5F4F] hover:bg-[#DCEAE4] disabled:opacity-60 transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <ArrowRight className="h-4 w-4" />
+                          {busyAction === 'route-next'
+                            ? 'Routing to Next Stage...'
+                            : `Complete & Route to ${activeToken.nextServiceName}`}
+                        </span>
+                        <span className="rounded-full bg-[#2C5F4F] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+                          PRIORITY {activeToken.nextServiceCodePrefix ?? ''}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -721,14 +831,14 @@ export function StaffDesk() {
           )}
         </section>
 
-        {/* Right: Waiting & Skipped Queue Card */}
+        {/* Right: Waiting, Skipped & Doc Approvals Card */}
         <aside className="cf-card rounded-3xl p-5 sm:p-6 lg:col-span-5">
-          <div className="flex items-center justify-between gap-3 border-b border-[#F0E9DE] pb-3.5">
-            <div className="flex items-center gap-1 rounded-full bg-[#F1EBE2] p-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0E9DE] pb-3.5">
+            <div className="flex flex-wrap items-center gap-1 rounded-full bg-[#F1EBE2] p-1">
               <button
                 type="button"
                 onClick={() => setSidebarTab('waiting')}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   sidebarTab === 'waiting'
                     ? 'bg-[#29251F] text-white'
                     : 'text-[#756E63] hover:text-[#29251F]'
@@ -739,7 +849,7 @@ export function StaffDesk() {
               <button
                 type="button"
                 onClick={() => setSidebarTab('skipped')}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   sidebarTab === 'skipped'
                     ? 'bg-[#29251F] text-white'
                     : 'text-[#756E63] hover:text-[#29251F]'
@@ -747,11 +857,25 @@ export function StaffDesk() {
               >
                 Skipped ({skippedQueue.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setSidebarTab('docs')}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  sidebarTab === 'docs'
+                    ? 'bg-[#2C5F4F] text-white'
+                    : 'text-[#756E63] hover:text-[#29251F]'
+                }`}
+              >
+                <FileCheck2 className="h-3.5 w-3.5" />
+                Doc Approvals ({pendingDocs.length})
+              </button>
             </div>
 
-            {selectedCounter && (
+            {selectedCounter && sidebarTab !== 'docs' && (
               <span className="font-mono text-xs font-semibold tabular-nums text-[#A5543D]">
-                {selectedCounter.activeCount}/{selectedCounter.maxQueueCapacity} active
+                {selectedCounter.maxQueueCapacity >= 999
+                  ? `${selectedCounter.activeCount} active`
+                  : `${selectedCounter.activeCount}/${selectedCounter.maxQueueCapacity} active`}
               </span>
             )}
           </div>
@@ -775,6 +899,16 @@ export function StaffDesk() {
                         </span>
                         {item.priority === 1 && <StatusPill status="PRIORITY" />}
                         {item.isReserved && <StatusPill status="RESERVED" />}
+                        {item.precheckReady && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF3F0] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#2C5F4F]">
+                            READY
+                          </span>
+                        )}
+                        {item.delayCount > 0 && (
+                          <span className="rounded-full bg-[#FAF4E8] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#A66E1B]">
+                            DELAYED
+                          </span>
+                        )}
                         {item.requeueCount > 0 && (
                           <span className="font-mono text-[10px] font-semibold text-[#8C5A14]">
                             RE-QUEUED
@@ -799,35 +933,129 @@ export function StaffDesk() {
                 ))}
               </ul>
             )
-          ) : skippedQueue.length === 0 ? (
+          ) : sidebarTab === 'skipped' ? (
+            skippedQueue.length === 0 ? (
+              <div className="py-12 text-center text-sm text-[#756E63]">
+                No skipped tokens for today.
+              </div>
+            ) : (
+              <ul className="mt-3 divide-y divide-[#F0E9DE]">
+                {skippedQueue.map((item) => {
+                  const remMs = item.graceExpiresAt
+                    ? Math.max(0, Date.parse(item.graceExpiresAt) - nowMs)
+                    : 0;
+                  return (
+                    <li key={item.id} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-base font-semibold tabular-nums text-[#29251F]">
+                            {item.tokenCode}
+                          </span>
+                          <StatusPill status="SKIPPED" />
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-[#756E63]">
+                          {item.studentIdentifier}
+                          {item.studentName ? ` · ${item.studentName}` : ''}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-mono text-xs font-medium tabular-nums text-[#A66E1B]">
+                          {remMs > 0 ? `${formatCountdownMs(remMs)} grace` : 'Expired'}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          ) : pendingDocs.length === 0 ? (
             <div className="py-12 text-center text-sm text-[#756E63]">
-              No skipped tokens for today.
+              No pending digital certificate approvals right now.
             </div>
           ) : (
             <ul className="mt-3 divide-y divide-[#F0E9DE]">
-              {skippedQueue.map((item) => {
-                const remMs = item.graceExpiresAt
-                  ? Math.max(0, Date.parse(item.graceExpiresAt) - nowMs)
-                  : 0;
+              {pendingDocs.map((doc) => {
+                const isSigning = busyAction === `sign:${doc.certId}`;
+                const isRevoking = busyAction === `revoke:${doc.certId}`;
+                const showRevokeForm = revokingCertId === doc.certId;
                 return (
-                  <li key={item.id} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-base font-semibold tabular-nums text-[#29251F]">
-                          {item.tokenCode}
-                        </span>
-                        <StatusPill status="SKIPPED" />
+                  <li key={doc.certId} className="py-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-[#29251F]">
+                            {doc.certId}
+                          </span>
+                          <span className="rounded-full bg-[#FAF4E8] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#A66E1B]">
+                            {doc.templateType}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm font-semibold text-[#29251F]">
+                          {doc.studentName}{' '}
+                          <span className="font-mono text-xs font-normal text-[#756E63]">
+                            · {doc.rollNumber}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-xs text-[#756E63] line-clamp-2">
+                          {doc.course} ({doc.semester}) — {doc.purpose}
+                        </p>
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-[#756E63]">
-                        {item.studentIdentifier}
-                        {item.studentName ? ` · ${item.studentName}` : ''}
-                      </p>
                     </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-mono text-xs font-medium tabular-nums text-[#A66E1B]">
-                        {remMs > 0 ? `${formatCountdownMs(remMs)} grace` : 'Expired'}
-                      </p>
-                    </div>
+
+                    {showRevokeForm ? (
+                      <div className="rounded-2xl border border-[#F0C7C7] bg-[#FDF2F2] p-2.5 space-y-2">
+                        <input
+                          type="text"
+                          value={revokeReasonInput}
+                          onChange={(e) => setRevokeReasonInput(e.target.value)}
+                          placeholder="Reason for revoking/rejecting request..."
+                          className="block h-8 w-full rounded-lg border border-[#E8DFD3] bg-white px-2.5 text-xs text-[#29251F] focus:border-[#B83737] focus:outline-none"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRevokingCertId(null);
+                              setRevokeReasonInput('');
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-medium text-[#756E63]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => handleRevokeDocument(doc.certId)}
+                            className="rounded-full bg-[#B83737] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#9E2B2B] disabled:opacity-50"
+                          >
+                            {isRevoking ? 'Revoking...' : 'Confirm Revoke'}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => handleApproveDocument(doc.certId)}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#2C5F4F] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#224B3E] disabled:opacity-50 transition-colors"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {isSigning ? 'Signing...' : 'Approve & Sign'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => {
+                            setRevokingCertId(doc.certId);
+                            setRevokeReasonInput('');
+                          }}
+                          className="rounded-full border border-[#E8DFD3] bg-white px-3 py-1.5 text-xs font-medium text-[#B83737] hover:bg-[#FDF2F2] disabled:opacity-50 transition-colors"
+                        >
+                          Revoke
+                        </button>
+                      </div>
+                    )}
                   </li>
                 );
               })}

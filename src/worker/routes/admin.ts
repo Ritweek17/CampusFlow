@@ -9,6 +9,7 @@ import {
   seedCampusDatabase,
 } from '../lib/db.ts';
 import { generateId } from '../lib/crypto.ts';
+import { sanitizeText } from '../lib/sanitize.ts';
 import { requireAuth } from '../middleware/auth.ts';
 
 const createServiceSchema = z.object({
@@ -24,6 +25,7 @@ const createServiceSchema = z.object({
   openingHours: z.string().trim().max(80).optional().default('09:30 AM – 04:30 PM'),
   nextOpenLabel: z.string().trim().max(80).optional().default('Opens 09:30 AM IST'),
   maxQueueCapacity: z.number().int().min(1).max(999).optional().default(999),
+  nextServiceId: z.string().trim().max(64).nullable().optional(),
 });
 
 const updateServiceSchema = z.object({
@@ -33,6 +35,7 @@ const updateServiceSchema = z.object({
   openingHours: z.string().trim().max(80).optional(),
   nextOpenLabel: z.string().trim().max(80).optional(),
   maxQueueCapacity: z.number().int().min(1).max(999).optional(),
+  nextServiceId: z.string().trim().max(64).nullable().optional(),
   isActive: z.boolean().optional(),
   deskState: z.enum(['OPEN', 'PAUSED', 'CLOSED']).optional(),
 });
@@ -70,22 +73,33 @@ adminRoutes.post('/services', async (c) => {
     return c.json({ error: `Code prefix "${prefix}" is already in use.` }, 409);
   }
 
+  const nextServiceIdClean = parsed.data.nextServiceId ? parsed.data.nextServiceId.trim() : null;
+  if (nextServiceIdClean) {
+    const targetSvc = await c.env.DB.prepare(`SELECT id FROM services WHERE id = ? LIMIT 1`)
+      .bind(nextServiceIdClean)
+      .first<{ id: string }>();
+    if (!targetSvc) {
+      return c.json({ error: 'Selected next workflow stage service does not exist.' }, 400);
+    }
+  }
+
   const id = generateId('svc');
   await c.env.DB.prepare(
     `INSERT INTO services
-       (id, name, code_prefix, description, default_service_sec, rolling_avg_sec, opening_hours, next_open_label, max_queue_capacity, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+       (id, name, code_prefix, description, default_service_sec, rolling_avg_sec, opening_hours, next_open_label, max_queue_capacity, next_service_id, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
   )
     .bind(
       id,
-      parsed.data.name,
+      sanitizeText(parsed.data.name, 60),
       prefix,
-      parsed.data.description,
+      sanitizeText(parsed.data.description, 240),
       parsed.data.defaultServiceSec,
       parsed.data.defaultServiceSec,
-      parsed.data.openingHours,
-      parsed.data.nextOpenLabel,
-      parsed.data.maxQueueCapacity
+      sanitizeText(parsed.data.openingHours, 80),
+      sanitizeText(parsed.data.nextOpenLabel, 80),
+      parsed.data.maxQueueCapacity,
+      nextServiceIdClean
     )
     .run();
 
@@ -129,6 +143,7 @@ adminRoutes.patch('/services/:id', async (c) => {
       opening_hours: string | null;
       next_open_label: string | null;
       max_queue_capacity: number | null;
+      next_service_id: string | null;
       is_active: number;
     }>();
 
@@ -136,11 +151,35 @@ adminRoutes.patch('/services/:id', async (c) => {
     return c.json({ error: 'Service not found.' }, 404);
   }
 
-  const nextName = parsed.data.name ?? existing.name;
-  const nextDesc = parsed.data.description ?? existing.description ?? '';
+  let nextServiceIdValue: string | null = existing.next_service_id ?? null;
+  if (parsed.data.nextServiceId !== undefined) {
+    const cleanNext = parsed.data.nextServiceId ? parsed.data.nextServiceId.trim() : null;
+    if (cleanNext === id) {
+      return c.json({ error: 'A service cannot chain to itself.' }, 400);
+    }
+    if (cleanNext) {
+      const targetSvc = await c.env.DB.prepare(`SELECT id FROM services WHERE id = ? LIMIT 1`)
+        .bind(cleanNext)
+        .first<{ id: string }>();
+      if (!targetSvc) {
+        return c.json({ error: 'Selected next workflow stage service does not exist.' }, 400);
+      }
+    }
+    nextServiceIdValue = cleanNext;
+  }
+
+  const nextName = parsed.data.name ? sanitizeText(parsed.data.name, 60) : existing.name;
+  const nextDesc =
+    parsed.data.description !== undefined
+      ? sanitizeText(parsed.data.description, 240)
+      : existing.description ?? '';
   const nextDef = parsed.data.defaultServiceSec ?? Number(existing.default_service_sec);
-  const nextHours = parsed.data.openingHours ?? existing.opening_hours ?? '09:30 AM – 04:30 PM';
-  const nextOpen = parsed.data.nextOpenLabel ?? existing.next_open_label ?? 'Opens 09:30 AM IST';
+  const nextHours = parsed.data.openingHours
+    ? sanitizeText(parsed.data.openingHours, 80)
+    : existing.opening_hours ?? '09:30 AM – 04:30 PM';
+  const nextOpen = parsed.data.nextOpenLabel
+    ? sanitizeText(parsed.data.nextOpenLabel, 80)
+    : existing.next_open_label ?? 'Opens 09:30 AM IST';
   const nextCapacity = parsed.data.maxQueueCapacity ?? Number(existing.max_queue_capacity ?? 999);
   let nextActive =
     parsed.data.isActive !== undefined ? (parsed.data.isActive ? 1 : 0) : Number(existing.is_active);
@@ -181,10 +220,20 @@ adminRoutes.patch('/services/:id', async (c) => {
 
   await c.env.DB.prepare(
     `UPDATE services
-     SET name = ?, description = ?, default_service_sec = ?, opening_hours = ?, next_open_label = ?, max_queue_capacity = ?, is_active = ?
+     SET name = ?, description = ?, default_service_sec = ?, opening_hours = ?, next_open_label = ?, max_queue_capacity = ?, next_service_id = ?, is_active = ?
      WHERE id = ?`
   )
-    .bind(nextName, nextDesc, nextDef, nextHours, nextOpen, nextCapacity, nextActive, id)
+    .bind(
+      nextName,
+      nextDesc,
+      nextDef,
+      nextHours,
+      nextOpen,
+      nextCapacity,
+      nextServiceIdValue,
+      nextActive,
+      id
+    )
     .run();
 
   const [services, counters] = await Promise.all([

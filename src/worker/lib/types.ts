@@ -36,6 +36,39 @@ export interface AuthUser {
   demo?: boolean;
 }
 
+export type DocumentTemplateType = 'BONAFIDE' | 'NOC' | 'CHARACTER';
+export type DocumentStatus = 'PENDING' | 'SIGNED' | 'REVOKED';
+
+export interface DocumentRecord {
+  id: string;
+  certId: string;
+  templateType: DocumentTemplateType;
+  studentName: string;
+  guardianName: string;
+  rollNumber: string;
+  course: string;
+  semester: string;
+  session: string;
+  purpose: string;
+  status: DocumentStatus;
+  signerName: string | null;
+  signerDesignation: string | null;
+  signatureHash: string | null;
+  signatureShortHash: string | null;
+  issuedAt: string | null;
+  revokedAt: string | null;
+  revokeReason: string | null;
+  createdAt: string;
+}
+
+export interface DocumentVerificationResult {
+  status: 'VALID' | 'REVOKED' | 'INVALID';
+  certificate: DocumentRecord | null;
+  signatureShortHash: string | null;
+  verifiedAt: string;
+  reason?: string;
+}
+
 export interface ServiceRow {
   id: string;
   name: string;
@@ -46,6 +79,7 @@ export interface ServiceRow {
   opening_hours?: string | null;
   next_open_label?: string | null;
   max_queue_capacity?: number;
+  next_service_id?: string | null;
   is_active: number;
   created_at: string;
 }
@@ -62,6 +96,9 @@ export interface ServiceWithStats {
   maxQueueCapacity: number;
   availableSlots: number;
   isQueueFull: boolean;
+  nextServiceId?: string | null;
+  nextServiceName?: string | null;
+  nextServiceCodePrefix?: string | null;
   isActive: boolean;
   waitingCount: number;
   inServiceCount: number;
@@ -95,6 +132,8 @@ export interface TokenRow {
   priority: number;
   is_reserved?: number;
   requeue_count: number;
+  delay_count?: number;
+  precheck_ready?: number;
   sort_timestamp: number;
   created_at: string;
   called_at: string | null;
@@ -122,6 +161,9 @@ export interface TokenStatusDetail {
   serviceId: string;
   serviceName: string;
   serviceCodePrefix: string;
+  nextServiceId?: string | null;
+  nextServiceName?: string | null;
+  nextServiceCodePrefix?: string | null;
   counterId: string | null;
   counterName: string | null;
   status: TokenStatus;
@@ -131,6 +173,8 @@ export interface TokenStatusDetail {
   deskOpeningHours: string;
   deskNextOpenLabel: string;
   requeueCount: number;
+  delayCount: number;
+  precheckReady: boolean;
   positionAhead: number;
   etaSec: number;
   createdAt: string;
@@ -148,6 +192,9 @@ export interface CounterWithDetails {
   serviceId: string;
   serviceName: string;
   serviceCodePrefix: string;
+  nextServiceId?: string | null;
+  nextServiceName?: string | null;
+  nextServiceCodePrefix?: string | null;
   openingHours: string;
   nextOpenLabel: string;
   maxQueueCapacity: number;
@@ -308,6 +355,10 @@ export interface QueueHubCoordinator {
     | { ok: true; token: TokenStatusDetail }
     | { ok: false; status: number; error: string }
   >;
+  delayToken(tokenId: string): Promise<
+    | { ok: true; token: TokenStatusDetail; shiftedSlots: number }
+    | { ok: false; status: number; error: string }
+  >;
   broadcast(rooms: string[], message: QueueWsMessage): Promise<void>;
 }
 
@@ -316,6 +367,7 @@ export interface AppBindings {
   DEMO_DB?: D1LikeDatabase;
   QUEUE_HUB_CLIENT: QueueHubCoordinator;
   JWT_SECRET?: string;
+  DOCS_SIGNING_SECRET?: string;
   CAMPUS_TIMEZONE?: string;
   DEMO_SEED_ENABLED?: string;
   DEMO_ACCESS_ENABLED?: string;

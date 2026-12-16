@@ -3,6 +3,9 @@ import type {
   CounterStatus,
   CounterWithDetails,
   DisplaySnapshot,
+  DocumentRecord,
+  DocumentTemplateType,
+  DocumentVerificationResult,
   ServiceWithStats,
   TokenStatusDetail,
 } from '../../worker/lib/types';
@@ -17,6 +20,11 @@ export interface AdminAnalyticsResponse {
     avgServiceSec: number;
     noShowRatePct: number;
     totalIssuedToday: number;
+  };
+  zeroQueueImpact: {
+    signedCertificates: number;
+    minutesSaved: number;
+    hoursSaved: number;
   };
   hourlyTraffic: Array<{
     hour: number;
@@ -61,6 +69,42 @@ export class ApiError extends Error {
 let inMemoryBearerToken: string | null = null;
 let authEpoch = 0;
 const inFlightGets = new Map<string, Promise<unknown>>();
+const TOKEN_SECRETS_STORAGE_KEY = 'campusflow_token_secrets';
+
+function readTokenSecrets(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(TOKEN_SECRETS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, string>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveTokenSecret(tokenId: string, tokenSecret: string): void {
+  if (typeof window === 'undefined' || !tokenId || !tokenSecret) return;
+  try {
+    const map = readTokenSecrets();
+    const entries = Object.entries({ ...map, [tokenId]: tokenSecret }).slice(-20);
+    window.localStorage.setItem(TOKEN_SECRETS_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getTokenSecret(tokenId: string): string | null {
+  const map = readTokenSecrets();
+  return typeof map[tokenId] === 'string' ? map[tokenId] : null;
+}
+
+export function tokenOwnershipHeaders(tokenId: string): Record<string, string> {
+  const secret = getTokenSecret(tokenId);
+  return secret ? { 'X-Token-Secret': secret } : {};
+}
 
 async function executeRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? 'GET').toUpperCase();
@@ -174,16 +218,25 @@ export const api = {
 
   // Public services & student tokens
   getServices: () => request<{ services: ServiceWithStats[] }>('/api/services'),
-  joinQueue: (payload: {
+  joinQueue: async (payload: {
     serviceId: string;
     studentIdentifier: string;
     studentName?: string;
     reserveForClosed?: boolean;
-  }) =>
-    request<{ token: TokenStatusDetail; alreadyActive: boolean }>('/api/tokens/join', {
+  }) => {
+    const res = await request<{
+      token: TokenStatusDetail;
+      alreadyActive: boolean;
+      tokenSecret?: string;
+    }>('/api/tokens/join', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
+    });
+    if (res.tokenSecret) {
+      saveTokenSecret(res.token.id, res.tokenSecret);
+    }
+    return { token: res.token, alreadyActive: res.alreadyActive };
+  },
   lookupTokens: (q: string) =>
     request<{ tokens: TokenStatusDetail[] }>(`/api/tokens/lookup?q=${encodeURIComponent(q)}`),
   getTokenStatus: (tokenId: string) =>
@@ -191,11 +244,61 @@ export const api = {
   cancelToken: (tokenId: string) =>
     request<{ token: TokenStatusDetail }>(`/api/tokens/${encodeURIComponent(tokenId)}/cancel`, {
       method: 'POST',
+      headers: tokenOwnershipHeaders(tokenId),
     }),
   requeueToken: (tokenId: string) =>
     request<{ token: TokenStatusDetail }>(`/api/tokens/${encodeURIComponent(tokenId)}/requeue`, {
       method: 'POST',
+      headers: tokenOwnershipHeaders(tokenId),
     }),
+  delayToken: (tokenId: string) =>
+    request<{ token: TokenStatusDetail; shiftedSlots: number }>(
+      `/api/tokens/${encodeURIComponent(tokenId)}/delay`,
+      {
+        method: 'POST',
+        headers: tokenOwnershipHeaders(tokenId),
+      }
+    ),
+  markTokenPrecheckReady: (tokenId: string) =>
+    request<{ token: TokenStatusDetail }>(`/api/tokens/${encodeURIComponent(tokenId)}/ready`, {
+      method: 'POST',
+      headers: tokenOwnershipHeaders(tokenId),
+    }),
+
+  // Digital Document Studio & Verification
+  generateDoc: (payload: {
+    templateType: DocumentTemplateType;
+    studentName: string;
+    guardianName: string;
+    rollNumber: string;
+    course: string;
+    semester: string;
+    session: string;
+    purpose: string;
+    instantDemoSign?: boolean;
+  }) =>
+    request<{ certificate: DocumentRecord }>('/api/docs/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  verifyDoc: (certId: string) =>
+    request<DocumentVerificationResult>(
+      `/api/docs/verify/${encodeURIComponent(certId.trim())}`
+    ),
+  getPendingDocs: () => request<{ documents: DocumentRecord[] }>('/api/docs/pending'),
+  signDoc: (certId: string) =>
+    request<{ certificate: DocumentRecord }>(
+      `/api/docs/${encodeURIComponent(certId)}/sign`,
+      { method: 'PATCH' }
+    ),
+  revokeDoc: (certId: string, reason: string) =>
+    request<{ certificate: DocumentRecord }>(
+      `/api/docs/${encodeURIComponent(certId)}/revoke`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ reason }),
+      }
+    ),
 
   // Staff counters & token state
   getCounters: () => request<{ counters: CounterWithDetails[] }>('/api/counters'),
@@ -246,6 +349,7 @@ export const api = {
     openingHours?: string;
     nextOpenLabel?: string;
     maxQueueCapacity?: number;
+    nextServiceId?: string | null;
   }) =>
     request<{
       service: ServiceWithStats;
@@ -264,6 +368,7 @@ export const api = {
       openingHours?: string;
       nextOpenLabel?: string;
       maxQueueCapacity?: number;
+      nextServiceId?: string | null;
       isActive?: boolean;
       deskState?: CounterStatus;
     }

@@ -11,6 +11,9 @@ import {
 } from 'recharts';
 import {
   Clock,
+  Download,
+  FileCheck2,
+  GitBranch,
   LogOut,
   Pencil,
   Plus,
@@ -56,6 +59,7 @@ export function AdminDashboard() {
   const [svcMaxCapacity, setSvcMaxCapacity] = useState(999);
   const [svcOpeningHours, setSvcOpeningHours] = useState('09:30 AM – 04:30 PM');
   const [svcNextOpenLabel, setSvcNextOpenLabel] = useState('Tomorrow 09:30 AM IST');
+  const [svcNextServiceId, setSvcNextServiceId] = useState('');
   const [svcSubmitting, setSvcSubmitting] = useState(false);
 
   const [newCounterName, setNewCounterName] = useState('');
@@ -112,6 +116,7 @@ export function AdminDashboard() {
   useQueueSocket({
     rooms: ['display:campus'],
     enabled: isAdmin,
+    pollOnly: Boolean(user?.demo),
     onMessage: (msg) => {
       if (msg.type === 'queue:slot_freed') {
         pushToast('Slot Free — Queue Reopened', msg.message, 'success');
@@ -136,6 +141,7 @@ export function AdminDashboard() {
     setSvcMaxCapacity(999);
     setSvcOpeningHours('09:30 AM – 04:30 PM');
     setSvcNextOpenLabel('Tomorrow 09:30 AM IST');
+    setSvcNextServiceId('');
     setServiceModalOpen(true);
   };
 
@@ -148,6 +154,7 @@ export function AdminDashboard() {
     setSvcMaxCapacity(svc.maxQueueCapacity);
     setSvcOpeningHours(svc.openingHours);
     setSvcNextOpenLabel(svc.nextOpenLabel);
+    setSvcNextServiceId(svc.nextServiceId ?? '');
     setServiceModalOpen(true);
   };
 
@@ -166,6 +173,7 @@ export function AdminDashboard() {
             maxQueueCapacity: clampedCapacity,
             openingHours: svcOpeningHours.trim(),
             nextOpenLabel: svcNextOpenLabel.trim(),
+            nextServiceId: svcNextServiceId || null,
           }
         );
         setServices(updated);
@@ -180,6 +188,7 @@ export function AdminDashboard() {
           maxQueueCapacity: clampedCapacity,
           openingHours: svcOpeningHours.trim(),
           nextOpenLabel: svcNextOpenLabel.trim(),
+          nextServiceId: svcNextServiceId || null,
         });
         setServices(updated);
         if (updatedCounters) setCounters(updatedCounters);
@@ -349,6 +358,39 @@ export function AdminDashboard() {
     pushToast('Signed Out', 'You have signed out of the Admin Console.');
   };
 
+  const handleDownloadAuditCsv = () => {
+    const events = analytics?.recentEvents ?? [];
+    if (events.length === 0) {
+      pushToast('Nothing to Export', 'No recent audit events are available yet.', 'warning');
+      return;
+    }
+
+    const csvCell = (val: unknown) => {
+      const str = String(val ?? '');
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+
+    const headers = ['Time (IST)', 'Timestamp (ISO)', 'Token Code', 'Service', 'Action', 'Actor'];
+    const rows = events.map((ev) => [
+      csvCell(formatIstTimeShort(ev.createdAt)),
+      csvCell(ev.createdAt),
+      csvCell(ev.tokenCode),
+      csvCell(ev.serviceName),
+      csvCell(ev.action),
+      csvCell(ev.actorName),
+    ]);
+    const csvContent = [headers.map(csvCell).join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `campusflow-audit-${analytics?.queueDate || 'today'}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    pushToast('CSV Downloaded', `Exported ${events.length} audit events.`, 'success');
+  };
+
   if (authChecking) {
     return (
       <Layout>
@@ -444,8 +486,8 @@ export function AdminDashboard() {
         </div>
       </div>
 
-      {/* Serene Single 4-Column Hairline KPI Strip */}
-      <section className="cf-card no-print mt-1 grid grid-cols-2 divide-y divide-[#EFEFEA] rounded-2xl sm:divide-y-0 sm:divide-x lg:grid-cols-4">
+      {/* Serene 5-Column Hairline KPI Strip */}
+      <section className="cf-card no-print mt-1 grid grid-cols-2 divide-y divide-[#EFEFEA] rounded-2xl sm:divide-y-0 sm:divide-x lg:grid-cols-5">
         <div className="p-5">
           <p className="text-xs font-medium text-[#6E6E68]">Served Today</p>
           <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-[#141413]">
@@ -480,6 +522,22 @@ export function AdminDashboard() {
             {(kpis?.noShowRatePct ?? 0).toFixed(1)}%
           </p>
           <p className="mt-1 text-xs text-[#9A9A92]">Skipped vs concluded tokens</p>
+        </div>
+
+        <div className="col-span-2 bg-[#EDF3F0]/45 p-5 lg:col-span-1">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2C5F4F]">
+            <FileCheck2 className="h-3.5 w-3.5" />
+            Zero-Queue Impact
+          </p>
+          <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-[#141413]">
+            {analytics?.zeroQueueImpact?.hoursSaved ?? 0}h
+            <span className="ml-1.5 font-mono text-sm font-medium text-[#2C5F4F]">
+              ({analytics?.zeroQueueImpact?.signedCertificates ?? 0} docs)
+            </span>
+          </p>
+          <p className="mt-1 text-xs text-[#6E6E68]">
+            Counter wait eliminated via digital certs
+          </p>
         </div>
       </section>
 
@@ -658,6 +716,16 @@ export function AdminDashboard() {
               Add Service Desk
             </button>
           )}
+          {activeTab === 'audit' && (
+            <button
+              type="button"
+              onClick={handleDownloadAuditCsv}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E8E3] bg-white px-4 py-2 text-xs font-medium text-[#141413] hover:bg-[#EDF3F0] hover:text-[#2C5F4F] transition-colors whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download CSV
+            </button>
+          )}
         </div>
 
         {/* TAB 1: SERVICES CRUD + QR POSTERS */}
@@ -682,6 +750,12 @@ export function AdminDashboard() {
                       <div className="flex flex-wrap items-center gap-2.5">
                         <p className="font-semibold text-[#141413]">{svc.name}</p>
                         <StatusPill status={svc.deskState} />
+                        {svc.nextServiceCodePrefix && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF3F0] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#2C5F4F]">
+                            <GitBranch className="h-3 w-3" />
+                            Next: {svc.nextServiceCodePrefix}
+                          </span>
+                        )}
                         {!svc.isActive && (
                           <span className="font-mono text-[10px] font-medium text-[#9A9A92]">
                             HIDDEN
@@ -708,7 +782,9 @@ export function AdminDashboard() {
                           svc.isQueueFull ? 'text-[#B83737]' : 'text-[#141413]'
                         }`}
                       >
-                        {svc.activeCount} / {svc.maxQueueCapacity}
+                        {svc.maxQueueCapacity >= 999
+                          ? `${svc.activeCount} active`
+                          : `${svc.activeCount} / ${svc.maxQueueCapacity}`}
                       </p>
                       <p className="font-mono text-[10px] tabular-nums text-[#6E6E68]">
                         {svc.waitingCount} wait · {svc.inServiceCount} active
@@ -859,7 +935,9 @@ export function AdminDashboard() {
                           {cnt.serviceName}
                         </div>
                         <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#6E6E68]">
-                          {cnt.activeCount}/{cnt.maxQueueCapacity} active ({cnt.waitingCount} wait)
+                          {cnt.maxQueueCapacity >= 999
+                            ? `${cnt.activeCount} active (${cnt.waitingCount} wait)`
+                            : `${cnt.activeCount}/${cnt.maxQueueCapacity} active (${cnt.waitingCount} wait)`}
                         </p>
                       </td>
                       <td className="py-3.5 px-3 text-xs text-[#6E6E68]">
@@ -1070,6 +1148,30 @@ export function AdminDashboard() {
                     className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3 font-mono text-sm text-[#141413] focus:border-[#2C5F4F] focus:bg-white focus:outline-none"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#141413]">
+                  Next Workflow Stage (Optional)
+                </label>
+                <select
+                  value={svcNextServiceId}
+                  onChange={(e) => setSvcNextServiceId(e.target.value)}
+                  className="mt-1 block h-10 w-full rounded-xl border border-[#E8E8E3] bg-[#F8F8F6] px-3 text-sm text-[#141413] focus:border-[#2C5F4F] focus:bg-white focus:outline-none"
+                >
+                  <option value="">None (Standalone Service)</option>
+                  {services
+                    .filter((s) => s.id !== editingService?.id)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.codePrefix} — {s.name}
+                      </option>
+                    ))}
+                </select>
+                <p className="mt-1 text-[11px] text-[#6E6E68]">
+                  Allows staff to route completed students to the next counter in 1 click with
+                  priority.
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">

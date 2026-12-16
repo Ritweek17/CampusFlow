@@ -55,6 +55,21 @@ export function formatIstTimeShort(iso: string | null | undefined): string {
   }).format(d);
 }
 
+export function formatIstDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return `${new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(d)} IST`;
+}
+
 /**
  * Formats the exact clock time when a student's turn is expected,
  * automatically using the user's own device/browser local timezone.

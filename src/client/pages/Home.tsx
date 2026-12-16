@@ -244,6 +244,8 @@ export function Home() {
                   {savedToken.status === 'WAITING'
                     ? savedToken.deskState === 'CLOSED'
                       ? ` · Reserved for ${savedToken.deskNextOpenLabel}`
+                      : savedToken.deskState === 'PAUSED'
+                      ? ` · Paused (${savedToken.deskNextOpenLabel.replace(/^resumes[:\s]+/i, '')})`
                       : ` · ${savedToken.positionAhead} ahead · Est. ${formatEstimatedTurnTime(
                           savedToken.etaSec,
                           nowMs
@@ -405,13 +407,15 @@ export function Home() {
                       </div>
                       <div className="border-l border-[#F0E9DE] pl-4">
                         <p className="text-[11px] text-[#A79D8F]">
-                          {isClosed ? 'Next Opening' : 'Estimated Turn'}
+                          {isClosed ? 'Next Opening' : isPaused ? 'Resumes' : 'Estimated Turn'}
                         </p>
                         <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#A5543D]">
                           {isFull
                             ? 'Full'
                             : isClosed
                             ? service.nextOpenLabel.split(' ')[0]
+                            : isPaused
+                            ? service.nextOpenLabel.replace(/^resumes[:\s]+/i, '')
                             : formatEstimatedTurnTime(service.estimatedWaitSec, nowMs)}
                         </p>
                         <p className="mt-0.5 font-mono text-[11px] text-[#756E63] truncate">
@@ -419,6 +423,8 @@ export function Home() {
                             ? 'Auto-reopens soon'
                             : isClosed
                             ? service.nextOpenLabel
+                            : isPaused
+                            ? 'Desk paused · Hold spot'
                             : `${formatEta(service.estimatedWaitSec)} · ~${Math.max(
                                 1,
                                 Math.round(service.rollingAvgSec / 60)
@@ -474,37 +480,50 @@ export function Home() {
                         ·
                       </span>
                       <span>
-                        {service.availableSlots}/{service.maxQueueCapacity} free
+                        {service.maxQueueCapacity >= 999
+                          ? 'Open capacity'
+                          : `${service.availableSlots}/${service.maxQueueCapacity} free`}
                       </span>
                     </div>
 
-                    {isFull ? (
-                      <span className="inline-flex cursor-not-allowed items-center rounded-full bg-[#FDF2F2] px-4 py-1.5 text-xs font-medium text-[#9E2B2B] whitespace-nowrap shrink-0">
-                        Temporarily Closed
-                      </span>
-                    ) : isClosed ? (
-                      <button
-                        type="button"
-                        onClick={() => setQuickJoinServiceId(service.id)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#A5543D] px-4 py-2 text-xs font-medium text-white hover:bg-[#85402F] transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <BookmarkCheck className="h-3.5 w-3.5" />
-                        Reserve Token
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setQuickJoinServiceId(service.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 ${
-                          isPaused
-                            ? 'bg-[#A66E1B] hover:bg-[#8C5A14]'
-                            : 'bg-[#29251F] hover:bg-[#A5543D]'
-                        }`}
-                      >
-                        {isPaused ? 'Reserve Token' : 'Quick Join'}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {service.codePrefix === 'BON' && (
+                        <Link
+                          to="/docs?template=bonafide"
+                          className="inline-flex items-center gap-1 rounded-full border border-[#C9DBD3] bg-[#EDF5F1] px-3.5 py-2 text-xs font-medium text-[#2C5F4F] hover:bg-[#2C5F4F] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                        >
+                          Generate Digitally →
+                        </Link>
+                      )}
+
+                      {isFull ? (
+                        <span className="inline-flex cursor-not-allowed items-center rounded-full bg-[#FDF2F2] px-4 py-1.5 text-xs font-medium text-[#9E2B2B] whitespace-nowrap shrink-0">
+                          Temporarily Closed
+                        </span>
+                      ) : isClosed ? (
+                        <button
+                          type="button"
+                          onClick={() => setQuickJoinServiceId(service.id)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#A5543D] px-4 py-2 text-xs font-medium text-white hover:bg-[#85402F] transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <BookmarkCheck className="h-3.5 w-3.5" />
+                          Reserve Token
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setQuickJoinServiceId(service.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 ${
+                            isPaused
+                              ? 'bg-[#A66E1B] hover:bg-[#8C5A14]'
+                              : 'bg-[#29251F] hover:bg-[#A5543D]'
+                          }`}
+                        >
+                          {isPaused ? 'Reserve Token' : 'Quick Join'}
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               );

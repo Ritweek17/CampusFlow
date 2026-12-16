@@ -24,6 +24,7 @@ export interface WorkerEnv {
   QUEUE_HUB: DurableObjectNamespace;
   ASSETS: Fetcher;
   JWT_SECRET?: string;
+  DOCS_SIGNING_SECRET?: string;
   CAMPUS_TIMEZONE?: string;
   BOOTSTRAP_ADMIN_EMAIL?: string;
   BOOTSTRAP_ADMIN_PASSWORD?: string;
@@ -100,6 +101,17 @@ function createDurableObjectCoordinator(
         | { ok: false; status: number; error: string };
     },
 
+    async delayToken(tokenId: string) {
+      const res = await getStub().fetch(`https://queue-hub${internalPath('/internal/delay')}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tokenId }),
+      });
+      return (await res.json()) as
+        | { ok: true; token: TokenStatusDetail; shiftedSlots: number }
+        | { ok: false; status: number; error: string };
+    },
+
     async broadcast(rooms: string[], message: QueueWsMessage) {
       if (demoSession) return;
       await getStub().fetch('https://queue-hub/internal/broadcast', {
@@ -138,7 +150,10 @@ export default {
         env.DEMO_ACCESS_ENABLED === 'true' &&
         !ensuredDemoSeed
       ) {
-        await seedCampusDatabase(demoDb, false, { demoData: true });
+        await seedCampusDatabase(demoDb, false, {
+          demoData: true,
+          docsSigningSecret: env.DOCS_SIGNING_SECRET,
+        });
         ensuredDemoSeed = true;
       }
 
@@ -151,6 +166,7 @@ export default {
             adminPassword: env.BOOTSTRAP_ADMIN_PASSWORD,
             staff1Password: env.BOOTSTRAP_STAFF1_PASSWORD,
             staff2Password: env.BOOTSTRAP_STAFF2_PASSWORD,
+            docsSigningSecret: env.DOCS_SIGNING_SECRET,
           });
           ensuredInitialSeed = true;
         } catch {
@@ -163,6 +179,7 @@ export default {
         DEMO_DB: demoDb,
         QUEUE_HUB_CLIENT: createDurableObjectCoordinator(env.QUEUE_HUB, isDemoUser),
         JWT_SECRET: env.JWT_SECRET,
+        DOCS_SIGNING_SECRET: env.DOCS_SIGNING_SECRET,
         CAMPUS_TIMEZONE: env.CAMPUS_TIMEZONE,
         DEMO_SEED_ENABLED: env.DEMO_SEED_ENABLED,
         DEMO_ACCESS_ENABLED: env.DEMO_ACCESS_ENABLED,

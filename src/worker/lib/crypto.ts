@@ -1,4 +1,4 @@
-import type { AuthUser, UserRole } from './types.ts';
+import type { AuthUser, DocumentTemplateType, UserRole } from './types.ts';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -62,6 +62,82 @@ export function getJwtSecret(envSecret?: string): string {
     fallbackRuntimeSecret = bytesToHex(random);
   }
   return fallbackRuntimeSecret;
+}
+
+export function getDocsSigningSecret(envDocsSecret?: string, jwtFallback?: string): string {
+  if (envDocsSecret && envDocsSecret.trim().length >= 16) {
+    return envDocsSecret.trim();
+  }
+  return getJwtSecret(jwtFallback);
+}
+
+async function computeHmacHex(payload: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(payload));
+  return bytesToHex(new Uint8Array(sig));
+}
+
+export interface DocumentSigningPayload {
+  certId: string;
+  rollNumber: string;
+  studentName: string;
+  templateType: DocumentTemplateType;
+  issuedAt: string;
+}
+
+export async function signDocumentPayload(
+  payload: DocumentSigningPayload,
+  secret: string
+): Promise<string> {
+  const canonical = `${payload.certId}|${payload.rollNumber}|${payload.studentName}|${payload.templateType}|${payload.issuedAt}`;
+  return computeHmacHex(canonical, secret);
+}
+
+export async function verifyDocumentPayload(
+  payload: DocumentSigningPayload,
+  storedSignatureHex: string,
+  secret: string
+): Promise<boolean> {
+  const cleanHex = storedSignatureHex.trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(cleanHex)) {
+    return false;
+  }
+  const expectedHex = await signDocumentPayload(payload, secret);
+  return timingSafeEqual(hexToBytes(expectedHex), hexToBytes(cleanHex));
+}
+
+export function formatShortSignatureHash(signatureHex: string | null | undefined): string | null {
+  if (!signatureHex || signatureHex.length < 16) return null;
+  const upper = signatureHex.toUpperCase();
+  return `HMAC-SHA256:${upper.slice(0, 8)}…${upper.slice(-6)}`;
+}
+
+export async function createTokenOwnershipSecret(tokenId: string, secret: string): Promise<string> {
+  const sigHex = await computeHmacHex(`cf-token-owner:${tokenId}`, secret);
+  return base64UrlEncode(hexToBytes(sigHex));
+}
+
+export async function verifyTokenOwnershipSecret(
+  tokenId: string,
+  providedSecret: string,
+  secret: string
+): Promise<boolean> {
+  try {
+    const clean = providedSecret.trim();
+    if (!clean) return false;
+    const expected = await createTokenOwnershipSecret(tokenId, secret);
+    const expectedBytes = encoder.encode(expected);
+    const providedBytes = encoder.encode(clean);
+    return timingSafeEqual(expectedBytes, providedBytes);
+  } catch {
+    return false;
+  }
 }
 
 export async function hashPassword(password: string, existingSaltHex?: string): Promise<string> {

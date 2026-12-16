@@ -9,9 +9,11 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Link2,
   RefreshCw,
+  TimerReset,
   Volume2,
   XCircle,
 } from 'lucide-react';
@@ -81,6 +83,7 @@ export function JoinQueue() {
   const [slotFreedBanner, setSlotFreedBanner] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [checkedDocs, setCheckedDocs] = useState<boolean[]>([false, false, false]);
 
   const prevStatusRef = useRef<TokenStatusDetail['status'] | null>(null);
 
@@ -93,6 +96,36 @@ export function JoinQueue() {
     () => services.filter((s) => s.deskState === 'OPEN' && s.id !== currentService?.id),
     [services, currentService?.id]
   );
+
+  const precheckItems = useMemo(() => {
+    const prefix = token?.serviceCodePrefix ?? currentService?.codePrefix ?? 'DOC';
+    switch (prefix) {
+      case 'FEE':
+        return [
+          'Student ID card & Roll Number ready',
+          'Fee challan / UPI transaction reference open',
+          'Previous semester receipt (if installment)',
+        ];
+      case 'BON':
+        return [
+          'Student ID card ready for attestation check',
+          'Bank / Passport / Visa purpose details confirmed',
+          'Exact spelling of Father / Guardian name verified',
+        ];
+      case 'SCH':
+        return [
+          'NSP / State Scholarship printout signed',
+          'Income & Caste / Merit certificates ready',
+          'Bank passbook front-page copy attached',
+        ];
+      default:
+        return [
+          'Original marksheets / migration documents ready',
+          'Valid Campus ID Card in hand',
+          '1 set of self-attested photocopies arranged',
+        ];
+    }
+  }, [token?.serviceCodePrefix, currentService?.codePrefix]);
 
   const fetchServices = useCallback(async () => {
     try {
@@ -323,12 +356,58 @@ export function JoinQueue() {
     }
   };
 
+  const handleDelayThreeSlots = async () => {
+    if (!token) return;
+    unlockAudio();
+    setActionLoading(true);
+    try {
+      const { token: updated, shiftedSlots } = await api.delayToken(token.id);
+      setToken(updated);
+      pushToast(
+        `Moved +${shiftedSlots} Slot${shiftedSlots === 1 ? '' : 's'} Back`,
+        `Token ${updated.tokenCode} is now #${updated.positionAhead + 1} in queue.`,
+        'success'
+      );
+    } catch (err) {
+      pushToast(
+        'Delay Unavailable',
+        err instanceof Error ? err.message : 'Unable to delay token right now.',
+        'error'
+      );
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmPrecheck = async () => {
+    if (!token) return;
+    setActionLoading(true);
+    try {
+      const { token: updated } = await api.markTokenPrecheckReady(token.id);
+      setToken(updated);
+      pushToast(
+        'Counter Ready Confirmed',
+        'Staff Desk now sees your green READY badge for faster counter processing.',
+        'success'
+      );
+    } catch (err) {
+      pushToast(
+        'Pre-Check Failed',
+        err instanceof Error ? err.message : 'Could not update readiness.',
+        'error'
+      );
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleResetTicket = () => {
     window.localStorage.removeItem(ACTIVE_TOKEN_STORAGE_KEY);
     setToken(null);
     setProximityBanner(null);
     setTransferBanner(null);
     setConfirmCancel(false);
+    setCheckedDocs([false, false, false]);
   };
 
   const handleCopyPassLink = async () => {
@@ -485,9 +564,43 @@ export function JoinQueue() {
                   />
                   {socketState === 'connected'
                     ? 'Live updates connected'
-                    : 'Reconnecting · 15s auto-sync'}
+                    : 'Reconnecting · 5s auto-sync'}
                 </p>
               </div>
+
+              {/* Multi-Stage Workflow Progress Stepper when chained or transferred */}
+              {(token.priority === 1 || transferBanner || token.nextServiceName) &&
+                token.status !== 'CANCELLED' && (
+                  <div className="mb-4 rounded-2xl border border-[#E8DFD3] bg-[#F7F3ED] p-3.5 text-xs">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#756E63]">
+                      Multi-Stage Campus Workflow
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {token.priority === 1 || transferBanner ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF5F1] px-2.5 py-1 font-medium text-[#2C5F4F]">
+                            <Check className="h-3 w-3" />
+                            Stage 1 Complete
+                          </span>
+                          <ArrowRight className="h-3.5 w-3.5 text-[#A79D8F]" />
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#29251F] px-2.5 py-1 font-medium text-white">
+                            Stage 2 Priority: {token.serviceName}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#29251F] px-2.5 py-1 font-medium text-white">
+                            Stage 1: {token.serviceName}
+                          </span>
+                          <ArrowRight className="h-3.5 w-3.5 text-[#A79D8F]" />
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#E8DFD3] bg-white px-2.5 py-1 font-medium text-[#756E63]">
+                            Stage 2: {token.nextServiceName}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
 
               {token.status === 'WAITING' && token.deskState === 'CLOSED' ? (
                 <div className="rounded-2xl bg-[#F5E7E0] p-4 text-center">
@@ -501,25 +614,115 @@ export function JoinQueue() {
                     Position #{token.positionAhead + 1} · Hours: {token.deskOpeningHours}
                   </p>
                 </div>
+              ) : token.status === 'WAITING' && token.deskState === 'PAUSED' ? (
+                <div className="rounded-2xl bg-[#FAF4E8] p-4 text-center">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8C5A14]">
+                    Desk Temporarily Paused — Spot Held
+                  </p>
+                  <p className="mt-1 font-display text-lg font-semibold text-[#29251F]">
+                    Resumes {token.deskNextOpenLabel.replace(/^resumes[:\s]+/i, '')}
+                  </p>
+                  <p className="mt-1 text-xs text-[#8C5A14]">
+                    Position #{token.positionAhead + 1} · Hours: {token.deskOpeningHours}
+                  </p>
+                </div>
               ) : token.status === 'WAITING' ? (
-                <div className="grid grid-cols-2 divide-x divide-[#E8DFD3] rounded-2xl bg-[#F7F3ED]">
-                  <div className="p-4 text-center">
-                    <p className="text-xs text-[#756E63]">Queue Position</p>
-                    <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#29251F]">
-                      {token.positionAhead === 0 ? 'Next' : `${token.positionAhead} ahead`}
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#A79D8F]">Wait {formatEta(token.etaSec)}</p>
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 divide-x divide-[#E8DFD3] rounded-2xl bg-[#F7F3ED]">
+                    <div className="p-4 text-center">
+                      <p className="text-xs text-[#756E63]">Queue Position</p>
+                      <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#29251F]">
+                        {token.positionAhead === 0 ? 'Next' : `${token.positionAhead} ahead`}
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#A79D8F]">Wait {formatEta(token.etaSec)}</p>
+                    </div>
+                    <div className="p-4 text-center">
+                      <p className="text-xs text-[#756E63]">Estimated Turn</p>
+                      <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#A5543D]">
+                        {formatEstimatedTurnTime(token.etaSec, nowMs)}
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#A79D8F]">
+                        {token.etaSec > 0
+                          ? `Local time${localTzLabel ? ` (${localTzLabel})` : ''}`
+                          : 'Ready for call'}
+                      </p>
+                    </div>
                   </div>
-                  <div className="p-4 text-center">
-                    <p className="text-xs text-[#756E63]">Estimated Turn</p>
-                    <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#A5543D]">
-                      {formatEstimatedTurnTime(token.etaSec, nowMs)}
+
+                  {/* Proactive +3 Slot Class Delay */}
+                  {token.delayCount < 1 ? (
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={handleDelayThreeSlots}
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] px-4 py-2.5 text-xs font-medium text-[#29251F] hover:border-[#A66E1B] hover:bg-[#FAF4E8] hover:text-[#8C5A14] disabled:opacity-60 transition-colors"
+                    >
+                      <TimerReset className="h-3.5 w-3.5 text-[#A66E1B]" />
+                      {actionLoading ? 'Shifting Queue Slot...' : 'Stuck in Class? Delay +3 Slots'}
+                    </button>
+                  ) : (
+                    <p className="text-center font-mono text-[11px] text-[#8C5A14]">
+                      One-time +3 slot delay used · Spot safely moved back
                     </p>
-                    <p className="mt-1 text-[11px] text-[#A79D8F]">
-                      {token.etaSec > 0
-                        ? `Local time${localTzLabel ? ` (${localTzLabel})` : ''}`
-                        : 'Ready for call'}
-                    </p>
+                  )}
+
+                  {/* Wait-Time Document Pre-Check Checklist */}
+                  <div className="rounded-2xl border border-[#E8DFD3] bg-[#FFFEFC] p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ClipboardCheck className="h-4 w-4 text-[#A5543D]" />
+                        <p className="text-xs font-semibold text-[#29251F]">
+                          Wait-Time Document Pre-Check
+                        </p>
+                      </div>
+                      {token.precheckReady && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF5F1] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#2C5F4F]">
+                          <Check className="h-3 w-3" />
+                          Counter Ready
+                        </span>
+                      )}
+                    </div>
+
+                    {token.precheckReady ? (
+                      <p className="mt-2 text-xs text-[#2C5F4F]">
+                        Your documents are marked ready on the Staff Desk. Proceed swiftly when
+                        called.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="mt-3 space-y-2">
+                          {precheckItems.map((label, idx) => (
+                            <label
+                              key={label}
+                              className="flex items-start gap-2.5 text-xs text-[#29251F] cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checkedDocs[idx]}
+                                onChange={() =>
+                                  setCheckedDocs((prev) =>
+                                    prev.map((val, i) => (i === idx ? !val : val))
+                                  )
+                                }
+                                className="mt-0.5 h-4 w-4 rounded border-[#DED4C7] accent-[#2C5F4F]"
+                              />
+                              <span>{label}</span>
+                            </label>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!checkedDocs.every(Boolean) || actionLoading}
+                          onClick={handleConfirmPrecheck}
+                          className="mt-3 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#2C5F4F] px-4 py-2 text-xs font-medium text-white hover:bg-[#224A3E] disabled:bg-[#E8DFD3] disabled:text-[#756E63] transition-colors"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {checkedDocs.every(Boolean)
+                            ? 'Mark Counter Ready for Staff'
+                            : 'Tick all 3 items to mark Counter Ready'}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ) : null}
@@ -763,6 +966,7 @@ export function JoinQueue() {
               </div>
               {currentService &&
                 currentService.deskState !== 'CLOSED' &&
+                currentService.deskState !== 'PAUSED' &&
                 currentService.deskState !== 'FULL' && (
                   <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[#756E63] tabular-nums">
                     <Clock className="h-3.5 w-3.5 text-[#A5543D]" />
@@ -961,21 +1165,29 @@ export function JoinQueue() {
                       {currentService.activeCount}
                     </p>
                     <p className="mt-0.5 font-mono text-[10px] text-[#A79D8F] tabular-nums">
-                      {currentService.waitingCount} wait · {currentService.availableSlots} free
+                      {currentService.maxQueueCapacity >= 999
+                        ? `${currentService.waitingCount} wait · Open capacity`
+                        : `${currentService.waitingCount} wait · ${currentService.availableSlots} free`}
                     </p>
                   </div>
                   <div className="rounded-2xl bg-[#F5E7E0] p-4">
                     <p className="text-xs text-[#A5543D]">
-                      {currentService.deskState === 'CLOSED' ? 'Next Opening' : 'Estimated Turn'}
+                      {currentService.deskState === 'CLOSED'
+                        ? 'Next Opening'
+                        : currentService.deskState === 'PAUSED'
+                        ? 'Resumes'
+                        : 'Estimated Turn'}
                     </p>
                     <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#29251F]">
                       {currentService.deskState === 'FULL'
                         ? 'Full'
-                        : currentService.deskState === 'CLOSED'
-                        ? currentService.nextOpenLabel
+                        : currentService.deskState === 'CLOSED' ||
+                          currentService.deskState === 'PAUSED'
+                        ? currentService.nextOpenLabel.replace(/^resumes[:\s]+/i, '')
                         : formatEstimatedTurnTime(currentService.estimatedWaitSec, nowMs)}
                     </p>
                     {currentService.deskState !== 'CLOSED' &&
+                      currentService.deskState !== 'PAUSED' &&
                       currentService.deskState !== 'FULL' && (
                         <p className="mt-0.5 font-mono text-[10px] text-[#A5543D]">
                           {formatEta(currentService.estimatedWaitSec)}

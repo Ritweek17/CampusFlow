@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS services (
   opening_hours TEXT NOT NULL DEFAULT '09:30 AM – 04:30 PM',
   next_open_label TEXT NOT NULL DEFAULT 'Tomorrow 09:30 AM IST',
   max_queue_capacity INTEGER NOT NULL DEFAULT 999,
+  next_service_id TEXT,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -45,6 +46,8 @@ CREATE TABLE IF NOT EXISTS tokens (
   priority INTEGER NOT NULL DEFAULT 0,
   is_reserved INTEGER NOT NULL DEFAULT 0,
   requeue_count INTEGER NOT NULL DEFAULT 0,
+  delay_count INTEGER NOT NULL DEFAULT 0,
+  precheck_ready INTEGER NOT NULL DEFAULT 0,
   sort_timestamp INTEGER NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   called_at TEXT,
@@ -80,3 +83,31 @@ CREATE INDEX IF NOT EXISTS idx_tokens_date_status
 
 CREATE INDEX IF NOT EXISTS idx_tokens_counter_active
   ON tokens(counter_id, queue_date, status);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY,
+  cert_id TEXT UNIQUE NOT NULL,
+  template_type TEXT NOT NULL CHECK(template_type IN ('BONAFIDE', 'NOC', 'CHARACTER')),
+  student_name TEXT NOT NULL,
+  guardian_name TEXT NOT NULL,
+  roll_number TEXT NOT NULL,
+  course TEXT NOT NULL,
+  semester TEXT NOT NULL,
+  session TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING', 'SIGNED', 'REVOKED')),
+  signer_name TEXT,
+  signer_designation TEXT,
+  signature_hash TEXT,
+  issued_at TEXT,
+  revoked_at TEXT,
+  revoke_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_documents_cert_id
+  ON documents(cert_id);
+
+CREATE INDEX IF NOT EXISTS idx_documents_status_created
+  ON documents(status, created_at DESC);
+

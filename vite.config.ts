@@ -32,9 +32,20 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+      dedupe: ['react', 'react-dom', 'react-router-dom'],
     },
     optimizeDeps: {
-      include: ['react', 'react-dom', 'react-router-dom', 'lucide-react', 'qrcode.react'],
+      include: [
+        'react',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'react-dom',
+        'react-dom/client',
+        'react-router-dom',
+        'lucide-react',
+        'qrcode.react',
+        'recharts',
+      ],
       exclude: ['kokoro-js', '@resvg/resvg-js', '@google/genai', 'express', 'ws', 'hono'],
     },
     build: {

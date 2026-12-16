@@ -19,11 +19,17 @@ const AdminDashboard = lazy(() =>
 const LaunchReel = lazy(() =>
   import('./client/pages/LaunchReel').then((m) => ({ default: m.LaunchReel }))
 );
+const DocsStudio = lazy(() =>
+  import('./client/pages/DocsStudio').then((m) => ({ default: m.DocsStudio }))
+);
+const VerifyDoc = lazy(() =>
+  import('./client/pages/VerifyDoc').then((m) => ({ default: m.VerifyDoc }))
+);
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F8F8F6] p-6">
-      <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#E8E8E3] border-t-[#141413]" />
+    <div className="flex min-h-screen items-center justify-center bg-[#F7F3ED] p-6">
+      <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#E8DFD3] border-t-[#29251F]" />
     </div>
   );
 }
@@ -38,6 +44,9 @@ export default function App() {
             <Route path="/scan" element={<ScanHub />} />
             <Route path="/join/:serviceId" element={<JoinQueue />} />
             <Route path="/join" element={<Navigate to="/scan" replace />} />
+            <Route path="/docs" element={<DocsStudio />} />
+            <Route path="/verify" element={<VerifyDoc />} />
+            <Route path="/verify/:certId" element={<VerifyDoc />} />
             <Route path="/staff" element={<StaffDesk />} />
             <Route path="/display" element={<DisplayBoard />} />
             <Route path="/admin" element={<AdminDashboard />} />

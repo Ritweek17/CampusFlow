@@ -9,6 +9,7 @@ import type {
 } from '../worker/lib/types.ts';
 import {
   executeCallNext,
+  executeDelayToken,
   executeRequeueToken,
   executeTransferToken,
   joinQueueToken,
@@ -115,6 +116,10 @@ export class LocalQueueHub implements QueueHubCoordinator {
 
   requeueToken(tokenId: string) {
     return this.enqueue(() => executeRequeueToken(this.db, tokenId));
+  }
+
+  delayToken(tokenId: string) {
+    return this.enqueue(() => executeDelayToken(this.db, tokenId));
   }
 
   async broadcast(rooms: string[], message: QueueWsMessage): Promise<void> {

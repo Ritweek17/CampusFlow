@@ -10,6 +10,7 @@ import { tokenRoutes } from './routes/tokens.ts';
 import { counterRoutes } from './routes/counters.ts';
 import { displayRoutes } from './routes/display.ts';
 import { adminRoutes } from './routes/admin.ts';
+import { docsRoutes } from './routes/docs.ts';
 
 export function createApiApp() {
   const app = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
@@ -62,7 +63,9 @@ export function createApiApp() {
       }
     }
 
-    const result = await seedCampusDatabase(c.env.DB, force);
+    const result = await seedCampusDatabase(c.env.DB, force, {
+      docsSigningSecret: c.env.DOCS_SIGNING_SECRET,
+    });
     await c.env.QUEUE_HUB_CLIENT.broadcast(['display:campus'], { type: 'display:refresh' });
     return c.json({ ok: true, ...result });
   });
@@ -73,6 +76,7 @@ export function createApiApp() {
   app.route('/api/counters', counterRoutes);
   app.route('/api/display', displayRoutes);
   app.route('/api/admin', adminRoutes);
+  app.route('/api/docs', docsRoutes);
 
   app.notFound((c) => c.json({ error: 'API endpoint not found.' }, 404));
 

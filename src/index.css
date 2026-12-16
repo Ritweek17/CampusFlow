@@ -248,4 +248,19 @@
     box-shadow: none !important;
     background: #FFFFFF !important;
   }
+
+  .print-only-document {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 256mm !important;
+    margin: 0 !important;
+    padding: 18mm !important;
+    border: 1.5px solid #29251F !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    color: #29251F !important;
+    break-inside: avoid;
+  }
 }

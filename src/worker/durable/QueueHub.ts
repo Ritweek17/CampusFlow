@@ -6,6 +6,7 @@ import type {
 import type { D1LikeDatabase, QueueWsMessage } from '../lib/types.ts';
 import {
   executeCallNext,
+  executeDelayToken,
   executeRequeueToken,
   executeTransferToken,
   joinQueueToken,
@@ -113,6 +114,14 @@ export class QueueHub {
       const { tokenId } = (await request.json()) as { tokenId: string };
       const result = await this.ctx.blockConcurrencyWhile(() =>
         executeRequeueToken(db, tokenId)
+      );
+      return Response.json(result);
+    }
+
+    if (request.method === 'POST' && operationPath === '/internal/delay') {
+      const { tokenId } = (await request.json()) as { tokenId: string };
+      const result = await this.ctx.blockConcurrencyWhile(() =>
+        executeDelayToken(db, tokenId)
       );
       return Response.json(result);
     }

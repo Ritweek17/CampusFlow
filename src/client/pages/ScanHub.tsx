@@ -351,7 +351,7 @@ export function ScanHub() {
                           : isClosed
                           ? `Opens: ${svc.nextOpenLabel}`
                           : isPaused
-                          ? `Resumes: ${svc.nextOpenLabel}`
+                          ? `Resumes: ${svc.nextOpenLabel.replace(/^resumes[:\s]+/i, '')}`
                           : 'Counter Ready · Immediate Check-In'}
                       </p>
                     </div>
@@ -362,14 +362,21 @@ export function ScanHub() {
                         {svc.activeCount}
                       </p>
                       <p className="font-mono text-[10px] tabular-nums text-[#A79D8F]">
-                        {svc.waitingCount} wait · {svc.availableSlots} free
+                        {svc.maxQueueCapacity >= 999
+                          ? `${svc.waitingCount} wait · Open capacity`
+                          : `${svc.waitingCount} wait · ${svc.availableSlots} free`}
                       </p>
-                      {!isFull && !isClosed && (
+                      {!isFull && !isClosed && !isPaused ? (
                         <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-medium tabular-nums text-[#A5543D]">
                           <Clock className="h-3 w-3" />
                           {formatEstimatedTurnTime(svc.estimatedWaitSec, nowMs)}
                         </p>
-                      )}
+                      ) : isPaused ? (
+                        <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-medium tabular-nums text-[#A66E1B]">
+                          <CalendarClock className="h-3 w-3" />
+                          Resumes {svc.nextOpenLabel.replace(/^resumes[:\s]+/i, '')}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
 
